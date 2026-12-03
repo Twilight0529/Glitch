@@ -37,6 +37,7 @@ public partial class MainMenuController : MonoBehaviour
     {
         Main,
         Play,
+        SimulatorOffer,
         Archive,
         Guide,
         Accessibility,
@@ -64,7 +65,6 @@ public partial class MainMenuController : MonoBehaviour
     [SerializeField] private float hudScale = 1.1f;
     [SerializeField] private bool fullscreen;
     [SerializeField] private bool vSyncEnabled = true;
-    [SerializeField] private bool showIntroTutorial = true;
     [SerializeField] private bool showContextTutorial = true;
 
     [Header("Scene Fade")]
@@ -88,6 +88,9 @@ public partial class MainMenuController : MonoBehaviour
     };
 
     private bool showOptions;
+    private bool showSimulatorOffer;
+    private Vector2 playHubScroll;
+    private Vector2 simulatorOfferScroll;
     private bool showUnlocks;
     private bool showStats;
     private bool showOperations;
@@ -182,6 +185,7 @@ public partial class MainMenuController : MonoBehaviour
         {
             showDeveloperMenu = !showDeveloperMenu;
             showOptions = false;
+            showSimulatorOffer = false;
             showUnlocks = false;
             showStats = false;
             showOperations = false;
@@ -290,6 +294,7 @@ public partial class MainMenuController : MonoBehaviour
         if (showDeveloperMenu) return MenuView.Developer;
         if (showUnlocks) return MenuView.Unlocks;
         if (showCredits) return MenuView.Credits;
+        if (showSimulatorOffer && showPlayHub) return MenuView.SimulatorOffer;
         if (showPlayHub) return MenuView.Play;
         if (showArchiveHub) return MenuView.Archive;
         return MenuView.Main;
@@ -319,6 +324,7 @@ public partial class MainMenuController : MonoBehaviour
         switch (view)
         {
             case MenuView.Operations:
+            case MenuView.SimulatorOffer:
             case MenuView.Stats:
             case MenuView.Unlocks:
                 return 2;
@@ -589,18 +595,27 @@ public partial class MainMenuController : MonoBehaviour
 
     private void DrawPlayHub()
     {
+        if (showSimulatorOffer) { DrawSimulatorOffer(); return; }
         Rect panel = DrawHubShell("JUGAR", GlitchUiPalette.Information);
-        Rect content = new Rect(panel.x + 26f, panel.y + 112f, panel.width - 52f, panel.height - 164f);
-        Rect singleRect = new Rect(content.x, content.y, content.width, 82f);
-        Rect versusRect = new Rect(content.x, singleRect.yMax + 14f, content.width, 82f);
+        Rect viewport = new Rect(panel.x + 26f, panel.y + 112f, panel.width - 52f, Mathf.Max(40f,panel.height - 164f));
+        const float rowHeight = 68f, rowGap = 12f, fullHeight = 228f;
+        float contentWidth = viewport.width - (viewport.height < fullHeight ? 20f : 0f);
+        playHubScroll = GUI.BeginScrollView(viewport, playHubScroll, new Rect(0,0,contentWidth,fullHeight));
+        Rect singleRect = new Rect(0,0,contentWidth,rowHeight);
+        Rect simulatorRect = new Rect(0,singleRect.yMax+rowGap,contentWidth,rowHeight);
+        Rect versusRect = new Rect(0,simulatorRect.yMax+rowGap,contentWidth,rowHeight);
 
         if (DrawMainCommandButton(singleRect, "play", "CONTENCION", GlitchUiPalette.Information, true,
                 MetaProgressionStorage.CurrentData.ToString()))
         {
-            LocalVersusModeStorage.SelectSinglePlayer();
-            selectedOperationIndex = ContainmentOperationStorage.GetDefinitionIndex(ContainmentOperationStorage.SelectedOperationId);
-            showOperations = true;
             GlitchAudioManager.PlayMenuConfirm();
+            if (PlayerPrefs.GetInt(ContainmentSimulator.OfferKey,0)==0) showSimulatorOffer = true;
+            else OpenContainmentSelection();
+        }
+        if (DrawMainCommandButton(simulatorRect, "play", "SIMULADOR", GlitchUiPalette.Special, true,
+            PlayerPrefs.GetInt(ContainmentSimulator.CompletedKey,0)==1 ? "LISTO" : null))
+        {
+            OpenSimulator();
         }
         if (DrawMainCommandButton(versusRect, "duel", "DUELO LOCAL", GlitchUiPalette.Danger, true))
         {
@@ -609,7 +624,51 @@ public partial class MainMenuController : MonoBehaviour
             StartGameplay();
         }
 
+        GUI.EndScrollView();
         DrawHubBackButton(panel, () => showPlayHub = false);
+    }
+
+    private void OpenContainmentSelection()
+    {
+        LocalVersusModeStorage.SelectSinglePlayer();
+        selectedOperationIndex = ContainmentOperationStorage.GetDefinitionIndex(ContainmentOperationStorage.SelectedOperationId);
+        showOperations = true;
+    }
+
+    private void OpenSimulator()
+    {
+        if (transitionState != MenuTransitionState.Idle || SceneTransitionController.IsFading) return;
+        if (!Application.CanStreamedLevelBeLoaded(ContainmentSimulator.SceneName))
+        {
+            Debug.LogError("La escena del simulador no está incluida en la build.");
+            return;
+        }
+        PlayerPrefs.SetInt(ContainmentSimulator.OfferKey,1); PlayerPrefs.Save();
+        GlitchAudioManager.PlayMenuConfirm();
+        ContainmentSimulator.Open();
+    }
+
+    private void DrawSimulatorOffer()
+    {
+        Rect panel = DrawHubShell("SIMULADOR", GlitchUiPalette.Special, 390f);
+        Rect viewport = new Rect(panel.x+26f,panel.y+112f,panel.width-52f,Mathf.Max(40f,panel.height-168f));
+        var wrapped = new GUIStyle(paragraphStyle) { wordWrap = true, alignment = TextAnchor.UpperLeft };
+        const string description = "Practicá controles, powerups y la salida por Breach sin arriesgar una partida. Podés volver al simulador cuando quieras.";
+        float width = viewport.width - 20f;
+        float bodyHeight = Mathf.Max(52f,wrapped.CalcHeight(new GUIContent(description),width)+6f);
+        simulatorOfferScroll = GUI.BeginScrollView(viewport,simulatorOfferScroll,new Rect(0,0,width,bodyHeight+100f));
+        GUI.Label(new Rect(0,0,width,bodyHeight),description,wrapped);
+        if (DrawAnimatedMenuButton(new Rect(0,bodyHeight+8f,width,38f),"Entrenar",true))
+            OpenSimulator();
+        if (DrawAnimatedMenuButton(new Rect(0,bodyHeight+54f,width,36f),"Ir directo a Contención"))
+        {
+            PlayerPrefs.SetInt(ContainmentSimulator.OfferKey,1); PlayerPrefs.Save();
+            showSimulatorOffer = false;
+            OpenContainmentSelection();
+            GlitchAudioManager.PlayMenuConfirm();
+        }
+        GUI.EndScrollView();
+        DrawHubBackButton(panel, () => showSimulatorOffer = false);
     }
 
     private void DrawArchiveHub()
@@ -1036,14 +1095,15 @@ public partial class MainMenuController : MonoBehaviour
         }
 
         DrawStatsSection(actions, "Tutoriales", new Color(0.95f, 0.58f, 1f, 1f));
-        bool newIntroTutorial = DrawOptionToggle(actions, 42f, "Tutorial inicial", showIntroTutorial);
-        if (newIntroTutorial != showIntroTutorial)
+        bool offerSimulator = PlayerPrefs.GetInt(ContainmentSimulator.OfferKey,0)==0;
+        bool newOfferSimulator = DrawOptionToggle(actions, 42f, "Ofrecer simulador", offerSimulator);
+        if (newOfferSimulator != offerSimulator)
         {
-            showIntroTutorial = newIntroTutorial;
-            UserSettings.SetShowIntroTutorial(showIntroTutorial);
+            PlayerPrefs.SetInt(ContainmentSimulator.OfferKey,newOfferSimulator?0:1);
+            PlayerPrefs.Save();
         }
 
-        bool newContextTutorial = DrawOptionToggle(actions, 84f, "Pausas contextuales", showContextTutorial);
+        bool newContextTutorial = DrawOptionToggle(actions, 84f, "Ayudas de eventos", showContextTutorial);
         if (newContextTutorial != showContextTutorial)
         {
             showContextTutorial = newContextTutorial;
@@ -3101,7 +3161,6 @@ public partial class MainMenuController : MonoBehaviour
         menuMotionIntensity = UserSettings.GetMenuMotion();
         fullscreen = UserSettings.GetFullscreen();
         vSyncEnabled = UserSettings.GetVSync();
-        showIntroTutorial = UserSettings.GetShowIntroTutorial();
         showContextTutorial = UserSettings.GetShowContextTutorial();
         AudioListener.volume = masterVolume;
         ApplyDisplaySettings();

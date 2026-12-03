@@ -278,6 +278,8 @@ public static class UserSettings
 
     public static void ResetTutorialProgress()
     {
+        PlayerPrefs.DeleteKey(ContainmentSimulator.OfferKey);
+        PlayerPrefs.DeleteKey(ContainmentSimulator.CompletedKey);
         SetShowIntroTutorial(DefaultShowIntroTutorial);
         SetShowContextTutorial(DefaultShowContextTutorial);
 

@@ -17,7 +17,7 @@ public sealed partial class ContainmentSimulator : MonoBehaviour
     private Camera roomCamera;
     private GameObject room;
     private PlayerController player;
-    private SpriteRenderer checkpoint, sweep, turret, target;
+    private SpriteRenderer checkpoint, sweep, turret, target, aim;
     private GameObject pickup;
     private AnomalyProjectile shot;
     private Station station;
@@ -25,7 +25,7 @@ public sealed partial class ContainmentSimulator : MonoBehaviour
     private float timer, shotDelay, toggleTime, baseline, boosted, sweepX;
     private Vector3 targetDestination;
     private bool qualified, complete, finished, menuOpen, leaving;
-    private bool attemptStarted;
+    private bool attemptStarted, breachNeedsRelease;
     private string feedback;
 
     internal static void Open()
@@ -78,9 +78,10 @@ public sealed partial class ContainmentSimulator : MonoBehaviour
         shotDelay = 1.4f;
         qualified = complete = finished = false;
         attemptStarted = next != Station.Breach;
+        breachNeedsRelease = false;
         feedback = "";
         checkpoints.Clear();
-        pickup = null; shot = null; checkpoint = sweep = turret = target = null;
+        pickup = null; shot = null; checkpoint = sweep = turret = target = aim = null;
         var actor = NewObject("Runner", Spawn);
         var body = actor.AddComponent<Rigidbody2D>();
         body.interpolation = RigidbodyInterpolation2D.Interpolate;
@@ -102,7 +103,7 @@ public sealed partial class ContainmentSimulator : MonoBehaviour
             case Station.Parry:
                 player.TeleportTo(new Vector2(-4,0));
                 turret = Block(room.transform,new Vector2(4,0),new Vector2(1.15f,.95f),GlitchUiPalette.Alert,4);
-                Block(room.transform,new Vector2(0,0),new Vector2(8,.04f),GlitchUiPalette.WithAlpha(GlitchUiPalette.Alert,.45f),-4);
+                aim = Block(room.transform,new Vector2(0,0),new Vector2(8,.04f),GlitchUiPalette.WithAlpha(GlitchUiPalette.Alert,.52f),-4);
                 break;
             case Station.Shield:
                 Supply(ArenaPowerupPickup.PickupKind.Shield, new Vector2(-4,0));
@@ -129,7 +130,7 @@ public sealed partial class ContainmentSimulator : MonoBehaviour
                 player.TeleportTo(new Vector2(-6,0));
                 Wall(room.transform,new Vector2(0,0),new Vector2(2,3.2f));
                 var portal = NewObject("Breach",new Vector2(8,0));
-                Render(portal,SquareSpriteProvider.Get(),GlitchUiPalette.Information,8);
+                Render(portal,SquareSpriteProvider.Get(),GlitchUiPalette.Information,8).drawMode = SpriteDrawMode.Sliced;
                 var trigger = portal.AddComponent<BoxCollider2D>(); trigger.isTrigger = true; trigger.size = new Vector2(.85f,2.1f);
                 portal.AddComponent<ArenaBreachGate>().Configure(null,600,GlitchUiPalette.Information,new Vector2(.85f,2.1f));
                 sweep = Block(room.transform,new Vector2(-10.7f,0),new Vector2(.13f,8.9f),GlitchUiPalette.Alert,6);
@@ -153,6 +154,12 @@ public sealed partial class ContainmentSimulator : MonoBehaviour
         Vector2 pos = player.GetPosition();
         if (!attemptStarted && station == Station.Breach)
         {
+            if (breachNeedsRelease)
+            {
+                if (player.CurrentMoveInput.sqrMagnitude >= .01f) return;
+                breachNeedsRelease = false;
+                return;
+            }
             if (player.CurrentMoveInput.sqrMagnitude < .01f) return;
             attemptStarted = true;
             GlitchAudioManager.PlayBreachWarning(sweep.transform.position);
@@ -182,6 +189,15 @@ public sealed partial class ContainmentSimulator : MonoBehaviour
                     SpawnShot(pos); shotDelay = timer + 2.2f;
                 }
                 if (turret != null) turret.color = shot == null ? GlitchUiPalette.Alert : GlitchUiPalette.Danger;
+                if (aim != null)
+                {
+                    var origin = new Vector2(4,0);
+                    Vector2 delta = pos-origin;
+                    aim.enabled = shot == null;
+                    aim.transform.position = origin + delta * .5f;
+                    aim.transform.localScale = new Vector3(delta.magnitude,.035f,1);
+                    aim.transform.rotation = Quaternion.Euler(0,0,Mathf.Atan2(delta.y,delta.x)*Mathf.Rad2Deg);
+                }
                 break;
             case Station.Shield:
                 RespawnSupply(ArenaPowerupPickup.PickupKind.Shield, new Vector2(-4,0), player.HasShield);
@@ -228,7 +244,8 @@ public sealed partial class ContainmentSimulator : MonoBehaviour
                     if (pos.x - .35f <= sweepX)
                     {
                         BuildStation(station);
-                        feedback = "Te alcanzó el barrido. Rodeá el bloque y seguí hacia el portal.";
+                        breachNeedsRelease = true;
+                        feedback = "Te alcanzó el barrido. Soltá los controles y movete cuando estés listo para reintentar.";
                         break;
                     }
                 }

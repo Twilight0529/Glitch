@@ -759,7 +759,6 @@ public class GameManager : MonoBehaviour
     public void NotifyScorePickupCollected(int scoreValue)
     {
         RunTelemetryStorage.ScorePickup();
-        TryOpenContextTutorial(ContextTutorialKind.ScorePickup);
 
         NotifyContractProgress(RunContractKind.Pickups, 1);
         AdvanceCounterAchievements(
@@ -775,7 +774,6 @@ public class GameManager : MonoBehaviour
     public void NotifyPowerupCollected()
     {
         RunTelemetryStorage.Powerup();
-        TryOpenContextTutorial(ContextTutorialKind.Powerup);
     }
 
     public void NotifyParrySuccess()
@@ -2191,7 +2189,8 @@ public class GameManager : MonoBehaviour
     {
         // Core mechanics are taught in the standalone simulator. Runs only explain live arena events.
         if (kind != ContextTutorialKind.ArenaEvent && kind != ContextTutorialKind.Breach) return false;
-        if (kind == ContextTutorialKind.None || contextTutorialOpen || introTutorialOpen || upgradeSelectionOpen || !IsRunActive)
+        if (debugQaModeActive || contextTutorialOpen || introTutorialOpen || upgradeSelectionOpen ||
+            !IsRunActive || !GameplayTickPolicy.CanAdvance(Time.timeScale, SceneTransitionController.IsFading))
         {
             return false;
         }
@@ -4647,16 +4646,6 @@ public class GameManager : MonoBehaviour
         }
 
         if (enableHybridDifficultyDirector && SurvivalTime >= nextUpgradeTime && !IsUpgradeSelectionWindowSafe())
-        {
-            return false;
-        }
-
-        if (enableRunUpgrades &&
-            !upgradeSelectionOpen &&
-            IsRunActive &&
-            SurvivalTime >= nextUpgradeTime &&
-            playerController != null &&
-            TryOpenContextTutorial(ContextTutorialKind.Upgrade))
         {
             return false;
         }

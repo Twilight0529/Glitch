@@ -169,6 +169,10 @@ public sealed partial class ContainmentSimulator
         if (pickup != null && !complete) WorldLabel(pickup.transform.position+Vector3.up*.9f,"RECOGÉ",Accent(),scale);
         if (checkpoint != null && !complete) WorldLabel(checkpoint.transform.position+Vector3.up*.94f,
             station==Station.Movement?$"{checkpointIndex+1}/{checkpoints.Count}":"META",Accent(),scale);
+        if (station == Station.Speed && !complete)
+            WorldLabel(new Vector3(-5,1.6f),"INICIO",GlitchUiPalette.Information,scale);
+        if (station == Station.Shield && !complete)
+            WorldLabel(new Vector3(0,2.6f),"IMPACTO",GlitchUiPalette.Danger,scale);
         if (station == Station.Parry && !complete)
             WorldLabel(new Vector3(4,1),shot==null?"PREPARANDO":"PROYECTIL",shot==null?GlitchUiPalette.Alert:GlitchUiPalette.Danger,scale);
         if (station == Station.Firewall && !complete)
