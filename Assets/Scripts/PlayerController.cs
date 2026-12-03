@@ -1460,6 +1460,7 @@ public class PlayerController : MonoBehaviour
         BeginPoweredDashPhasing();
         visualAnimator?.PlayDash(ghostDashDirection, IsIntangibleDashActive);
         SpawnGhostDashStartFx(ghostDashDirection);
+        FindAnyObjectByType<GameManager>()?.NotifyTutorialDashUsed();
         GlitchAudioManager.PlayGhostDash(transform.position);
         return true;
     }
@@ -1564,6 +1565,7 @@ public class PlayerController : MonoBehaviour
         parryFeedback?.Clear();
         parryTimer = Mathf.Max(0.04f, parryActiveDuration);
         parryCooldownTimer = Mathf.Max(0.05f, parryCooldown);
+        FindAnyObjectByType<GameManager>()?.NotifyTutorialParryAttempted();
         visualAnimator?.PlayParryStart();
         SpawnParryStartFx();
         GlitchAudioManager.PlayParryStart(transform.position);
