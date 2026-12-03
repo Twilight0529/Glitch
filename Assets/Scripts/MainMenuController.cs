@@ -569,6 +569,7 @@ public partial class MainMenuController : MonoBehaviour
         if (DrawMainCommandButton(playRect, "play", "JUGAR", navigationAccent, true))
         {
             showPlayHub = true;
+            showSimulatorOffer = ContainmentSimulator.TrainingRequired;
             GlitchAudioManager.PlayMenuConfirm();
         }
         if (DrawMainCommandButton(archiveRect, "unlocks", "ARCHIVO", GlitchUiPalette.Special))
@@ -609,19 +610,21 @@ public partial class MainMenuController : MonoBehaviour
                 MetaProgressionStorage.CurrentData.ToString()))
         {
             GlitchAudioManager.PlayMenuConfirm();
-            if (PlayerPrefs.GetInt(ContainmentSimulator.OfferKey,0)==0) showSimulatorOffer = true;
-            else OpenContainmentSelection();
+            if (!RequireSimulatorIfPending()) OpenContainmentSelection();
         }
         if (DrawMainCommandButton(simulatorRect, "play", "SIMULADOR", GlitchUiPalette.Special, true,
-            PlayerPrefs.GetInt(ContainmentSimulator.CompletedKey,0)==1 ? "LISTO" : null))
+            !ContainmentSimulator.TrainingRequired ? "LISTO" : null))
         {
             OpenSimulator();
         }
         if (DrawMainCommandButton(versusRect, "duel", "DUELO LOCAL", GlitchUiPalette.Danger, true))
         {
-            LocalVersusModeStorage.SelectLocalVersus();
-            GlitchAudioManager.PlayMenuConfirm();
-            StartGameplay();
+            if (!RequireSimulatorIfPending())
+            {
+                LocalVersusModeStorage.SelectLocalVersus();
+                GlitchAudioManager.PlayMenuConfirm();
+                StartGameplay();
+            }
         }
 
         GUI.EndScrollView();
@@ -635,6 +638,16 @@ public partial class MainMenuController : MonoBehaviour
         showOperations = true;
     }
 
+    private bool RequireSimulatorIfPending()
+    {
+        if (!ContainmentSimulator.TrainingRequired) return false;
+        showOperations = false;
+        showDeveloperMenu = false;
+        showPlayHub = true;
+        showSimulatorOffer = true;
+        return true;
+    }
+
     private void OpenSimulator()
     {
         if (transitionState != MenuTransitionState.Idle || SceneTransitionController.IsFading) return;
@@ -643,7 +656,6 @@ public partial class MainMenuController : MonoBehaviour
             Debug.LogError("La escena del simulador no está incluida en la build.");
             return;
         }
-        PlayerPrefs.SetInt(ContainmentSimulator.OfferKey,1); PlayerPrefs.Save();
         GlitchAudioManager.PlayMenuConfirm();
         ContainmentSimulator.Open();
     }
@@ -653,22 +665,15 @@ public partial class MainMenuController : MonoBehaviour
         Rect panel = DrawHubShell("SIMULADOR", GlitchUiPalette.Special, 390f);
         Rect viewport = new Rect(panel.x+26f,panel.y+112f,panel.width-52f,Mathf.Max(40f,panel.height-168f));
         var wrapped = new GUIStyle(paragraphStyle) { wordWrap = true, alignment = TextAnchor.UpperLeft };
-        const string description = "Practicá controles, powerups y la salida por Breach sin arriesgar una partida. Podés volver al simulador cuando quieras.";
+        const string description = "Completá el entrenamiento de controles, powerups y Breach para desbloquear Contención y Duelo local.";
         float width = viewport.width - 20f;
         float bodyHeight = Mathf.Max(52f,wrapped.CalcHeight(new GUIContent(description),width)+6f);
-        simulatorOfferScroll = GUI.BeginScrollView(viewport,simulatorOfferScroll,new Rect(0,0,width,bodyHeight+100f));
+        simulatorOfferScroll = GUI.BeginScrollView(viewport,simulatorOfferScroll,new Rect(0,0,width,bodyHeight+54f));
         GUI.Label(new Rect(0,0,width,bodyHeight),description,wrapped);
         if (DrawAnimatedMenuButton(new Rect(0,bodyHeight+8f,width,38f),"Entrenar",true))
             OpenSimulator();
-        if (DrawAnimatedMenuButton(new Rect(0,bodyHeight+54f,width,36f),"Ir directo a Contención"))
-        {
-            PlayerPrefs.SetInt(ContainmentSimulator.OfferKey,1); PlayerPrefs.Save();
-            showSimulatorOffer = false;
-            OpenContainmentSelection();
-            GlitchAudioManager.PlayMenuConfirm();
-        }
         GUI.EndScrollView();
-        DrawHubBackButton(panel, () => showSimulatorOffer = false);
+        DrawHubBackButton(panel, () => { showSimulatorOffer = false; showPlayHub = false; });
     }
 
     private void DrawArchiveHub()
@@ -1095,13 +1100,8 @@ public partial class MainMenuController : MonoBehaviour
         }
 
         DrawStatsSection(actions, "Tutoriales", new Color(0.95f, 0.58f, 1f, 1f));
-        bool offerSimulator = PlayerPrefs.GetInt(ContainmentSimulator.OfferKey,0)==0;
-        bool newOfferSimulator = DrawOptionToggle(actions, 42f, "Ofrecer simulador", offerSimulator);
-        if (newOfferSimulator != offerSimulator)
-        {
-            PlayerPrefs.SetInt(ContainmentSimulator.OfferKey,newOfferSimulator?0:1);
-            PlayerPrefs.Save();
-        }
+        if (DrawAnimatedMenuButton(new Rect(actions.x + 14f, actions.y + 40f, actions.width - 28f, 32f), "Practicar en simulador"))
+            OpenSimulator();
 
         bool newContextTutorial = DrawOptionToggle(actions, 84f, "Ayudas de eventos", showContextTutorial);
         if (newContextTutorial != showContextTutorial)
@@ -2146,6 +2146,8 @@ public partial class MainMenuController : MonoBehaviour
         {
             return;
         }
+
+        if (RequireSimulatorIfPending()) return;
 
         if (!string.IsNullOrWhiteSpace(gameplaySceneName) && Application.CanStreamedLevelBeLoaded(gameplaySceneName))
         {

@@ -6,8 +6,8 @@ using UnityEngine.SceneManagement;
 public sealed partial class ContainmentSimulator : MonoBehaviour
 {
     public const string SceneName = "ContainmentSimulator";
-    internal const string OfferKey = "glitch_simulator_offer_v1";
     internal const string CompletedKey = "glitch_simulator_complete_v1";
+    internal static bool TrainingRequired => PlayerPrefs.GetInt(CompletedKey, 0) != 1;
     public enum Station { Movement, Dash, Parry, Shield, Speed, Compact, PhaseDash, Firewall, Breach }
     private const int StationCount = 9;
     private const float EffectDuration = 8f;
