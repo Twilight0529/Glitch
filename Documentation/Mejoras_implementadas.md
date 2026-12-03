@@ -2,20 +2,6 @@
 
 Cada mejora se implementa y registra en un commit separado. Los archivos del Excel se conservan para el seguimiento manual.
 
-## Adicional: tutorialización con curva de aprendizaje
-
-El aprendizaje inicial se organiza en cinco fases dentro de la run, no en una cadena de cuadros: **movimiento y orientación → Dash → Parry → recursos → integración con estados y eventos**. Hay una pista breve de práctica, una sola lección ordinaria cada ocho segundos de juego activo como mínimo y una protección de 1,25 segundos contra confirmar accidentalmente un cuadro recién abierto. La lectura, las pausas, transiciones y selección de mejoras no cuentan como práctica.
-
-La primera fase exige diez segundos de práctica después de confirmar movimiento y tres de desplazamiento real. Dash reserva doce segundos y propone dos usos aceptados; Parry reserva doce segundos y propone dos intentos aceptados o un acierto real. Los recursos tienen otra ventana de doce segundos tras su explicación y una recogida. Existen salidas por tiempo de práctica —26 segundos para Dash y 30 para Parry/recursos— para que un error del principiante no bloquee permanentemente el resto del juego. Esas salidas representan exposición, no una certificación de dominio. Nunca se avanza únicamente por dejar correr el reloj antes de leer la lección.
-
-El HUD deja de encadenar seis diapositivas: el reloj se explica por separado y las barras relevantes se encuadran cuando se enseña su mecánica. Los controles de teclado y mouse se conservan. Firewall se presenta al estar cargado y después de llegar a recursos; no se exige tenerlo disponible para avanzar al entorno. Las oportunidades tempranas de datos se recuerdan; la explicación de un powerup espera a que haya un efecto activo, en lugar de describir uno ya vencido.
-
-Solo mientras quedan fases básicas pendientes se posponen estados especiales, maquinaria/eventos, pulsos y State Hijack; mejoras y contratos esperan al bloque de recursos. No se modifican velocidades, ataques, valores de score ni los tiempos base de la curva: al completar las bases vuelven a regir los desbloqueos normales. Jugadores con las cuatro lecciones básicas ya confirmadas conservan su progreso y entran directamente a integración. El modo sin tutorial, versus, QA y los atajos de inicio avanzado no sufren ese aplazamiento.
-
-Los avisos nativos siguen visibles. Una Breach puede interrumpir el intervalo entre lecciones cuando las bases ya están aprendidas; las demás explicaciones de eventos esperan una aparición real compatible con el ritmo, sin marcar como visto un evento pospuesto ni reproducir un aviso antiguo. Abrir un cuadro no guarda su finalización. Se guardan fase, práctica parcial y acciones al confirmar lecciones, cambiar de fase, morir o salir, sin escrituras por frame. Reset tutoriales borra también este avance, sin borrar progreso de juego ni nombre del ranking.
-
-Validación: 33 comprobaciones deterministas de orden, práctica real, intervalos, pausas, fallos, persistencia y caché de lecciones pospuestas; se mantienen las 12 comprobaciones de continuidad tras una muerte temprana. Compilación conjunta sin errores. Pendiente probar en Play Mode la duración percibida de las fases y el encuadre de las pistas. Para reproducir el caso de principiante, usar **Opciones → Reset tutoriales**; no hace falta borrar toda la partida guardada.
-
 ## Adicional: telemetría opcional en Google Sheets
 
 Se agregó una salida remota de los resúmenes locales de runs mediante un receptor de Apps Script y una hoja privada del desarrollador. Incluye una cola persistente acotada, reintentos con espera creciente, lotes de hasta cinco registros y deduplicación por run. El consentimiento viene desactivado y se controla en Opciones → Datos de juego; no se sube el historial anterior ni se envían nombres del ranking o credenciales de Firebase. La baja invalida los pendientes y reinicia el seudónimo local, sin prometer borrar filas ya recibidas por Google.

@@ -46,13 +46,6 @@ public static class UserSettings
     private const string ContextTutorialProgressVersionKey = "glitch_context_tutorial_progress_version";
     private const string ContextTutorialDynamicRegistryKey = "glitch_context_tutorial_dynamic_keys";
     private const int CurrentContextTutorialProgressVersion = 3;
-    private const string TutorialLearningProgressKey = "glitch_tutorial_learning_v1";
-    public static string GetTutorialLearningProgress() => PlayerPrefs.GetString(TutorialLearningProgressKey, string.Empty);
-    public static void SaveTutorialLearningProgress(string json)
-    {
-        PlayerPrefs.SetString(TutorialLearningProgressKey, json);
-        PlayerPrefs.Save();
-    }
     private static readonly string[] ContextTutorialKeys =
     {
         "movement",
@@ -285,7 +278,6 @@ public static class UserSettings
 
     public static void ResetTutorialProgress()
     {
-        PlayerPrefs.DeleteKey(TutorialLearningProgressKey);
         SetShowIntroTutorial(DefaultShowIntroTutorial);
         SetShowContextTutorial(DefaultShowContextTutorial);
 

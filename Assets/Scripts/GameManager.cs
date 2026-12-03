@@ -7,7 +7,7 @@ using UnityEngine.InputSystem;
 
 // Es el director general de una run. Coordina tiempos, dificultad, tutoriales, contratos, HUD y cierre de partida.
 // No mueve actores por su cuenta: les marca el ritmo y recibe sus avisos para mantener todo sincronizado.
-public partial class GameManager : MonoBehaviour
+public class GameManager : MonoBehaviour
 {
     // Estos tipos chicos agrupan datos que solo tienen sentido durante una run y evitan listas de variables sueltas.
     private struct ScorePopup
@@ -137,7 +137,6 @@ public partial class GameManager : MonoBehaviour
 
     private struct PendingMapEventTutorial
     {
-        public float startedAt;
         public string key;
         public string label;
         public string hint;
@@ -284,15 +283,15 @@ public partial class GameManager : MonoBehaviour
     public string CurrentMapEventLabel => GetMapEventLabel();
     public string CurrentMapEventHint => GetThemedEventHint();
     public bool IsBreachSensitiveSuppressionActive => breachSensitiveSuppressionTimer > 0f;
-    public bool ShouldDelayAmbientMapEvents => !TutorialBasicsReady || IsBreachSensitiveSuppressionActive || sectorArrivalWindow.IsActive(SurvivalTime);
+    public bool ShouldDelayAmbientMapEvents => IsBreachSensitiveSuppressionActive || sectorArrivalWindow.IsActive(SurvivalTime);
     private readonly SectorArrivalWindow sectorArrivalWindow = new SectorArrivalWindow();
-    public bool AreBossSpecialStatesUnlocked => IsRunActive && TutorialBasicsReady && !IsBreachSensitiveSuppressionActive && (devForceBossLevelTwo || devForceBossLevelThree || SurvivalTime >= Mathf.Max(0f, bossSpecialStatesUnlockTime));
-    public bool AreBossLevelTwoStatesUnlocked => IsRunActive && TutorialBasicsReady && !IsBreachSensitiveSuppressionActive && (devForceBossLevelTwo || devForceBossLevelThree || SurvivalTime >= Mathf.Max(bossSpecialStatesUnlockTime, bossLevelTwoUnlockTime));
-    public bool AreBossLevelThreeStatesUnlocked => IsRunActive && TutorialBasicsReady && !IsBreachSensitiveSuppressionActive && (devForceBossLevelThree || SurvivalTime >= Mathf.Max(bossLevelTwoUnlockTime, bossLevelThreeUnlockTime));
-    public bool IsStateHijackUnlocked => IsRunActive && TutorialBasicsReady && !IsBreachSensitiveSuppressionActive &&
+    public bool AreBossSpecialStatesUnlocked => IsRunActive && !IsBreachSensitiveSuppressionActive && (devForceBossLevelTwo || devForceBossLevelThree || SurvivalTime >= Mathf.Max(0f, bossSpecialStatesUnlockTime));
+    public bool AreBossLevelTwoStatesUnlocked => IsRunActive && !IsBreachSensitiveSuppressionActive && (devForceBossLevelTwo || devForceBossLevelThree || SurvivalTime >= Mathf.Max(bossSpecialStatesUnlockTime, bossLevelTwoUnlockTime));
+    public bool AreBossLevelThreeStatesUnlocked => IsRunActive && !IsBreachSensitiveSuppressionActive && (devForceBossLevelThree || SurvivalTime >= Mathf.Max(bossLevelTwoUnlockTime, bossLevelThreeUnlockTime));
+    public bool IsStateHijackUnlocked => IsRunActive && !IsBreachSensitiveSuppressionActive &&
         (devForceBossLevelTwo || devForceBossLevelThree || SurvivalTime >= Mathf.Max(bossLevelTwoUnlockTime, stateHijackUnlockTime));
-    public bool AreMapEventsUnlocked => IsRunActive && TutorialBasicsReady && (debugQaModeActive || SurvivalTime >= Mathf.Max(0f, mapEventsUnlockTime));
-    public bool IsContainmentPulseUnlocked => IsRunActive && TutorialBasicsReady && !IsBreachSensitiveSuppressionActive && SurvivalTime >= Mathf.Max(0f, containmentPulseUnlockTime);
+    public bool AreMapEventsUnlocked => IsRunActive && (debugQaModeActive || SurvivalTime >= Mathf.Max(0f, mapEventsUnlockTime));
+    public bool IsContainmentPulseUnlocked => IsRunActive && !IsBreachSensitiveSuppressionActive && SurvivalTime >= Mathf.Max(0f, containmentPulseUnlockTime);
     public bool IsContainmentPulsePressureActive => chaosDirector != null && chaosDirector.IsContainmentPulsePressureActive;
     public float EventPressureRetryDelay => Mathf.Max(0.25f, eventPressureRetryDelay);
     public float CurrentEventPressureLoad => GetCurrentEventPressureLoad();
@@ -620,9 +619,7 @@ public partial class GameManager : MonoBehaviour
             return;
         }
 
-        TickTutorialLearning();
         UpdateContextTutorialTriggers();
-        if (contextTutorialOpen) return;
 
         SurvivalTime += Time.deltaTime;
         TrackArenaRunTime(Time.deltaTime);
@@ -650,7 +647,6 @@ public partial class GameManager : MonoBehaviour
         }
 
         IsGameOver = true;
-        SaveTutorialLearning();
         runPhase = RunPhase.Active;
         Vector2 defeatPosition = playerController != null ? playerController.GetPosition() : Vector2.zero;
         GameFeelDirector.Critical(defeatPosition, Vector2.zero, GlitchUiPalette.Danger, 1.25f);
@@ -727,7 +723,6 @@ public partial class GameManager : MonoBehaviour
 
     public void RecordRunExit(string source)
     {
-        SaveTutorialLearning();
         if (IsGameOver || IsLocalVersus || SurvivalTime <= 0f) return;
         CaptureTelemetryEndContext(source);
         RunTelemetryStorage.EndRun(CurrentScore, SurvivalTime, playerDefeatSequenceRunning ? "defeat" : "abandoned");
@@ -763,8 +758,6 @@ public partial class GameManager : MonoBehaviour
 
     public void NotifyScorePickupCollected(int scoreValue)
     {
-        deferredScoreLesson = true;
-        if (TutorialLearningEnabled) tutorialLearning?.PickupCollected();
         RunTelemetryStorage.ScorePickup();
         TryOpenContextTutorial(ContextTutorialKind.ScorePickup);
 
@@ -781,14 +774,12 @@ public partial class GameManager : MonoBehaviour
 
     public void NotifyPowerupCollected()
     {
-        deferredPowerupLesson = true;
         RunTelemetryStorage.Powerup();
         TryOpenContextTutorial(ContextTutorialKind.Powerup);
     }
 
     public void NotifyParrySuccess()
     {
-        if (TutorialLearningEnabled) tutorialLearning?.ParrySucceeded();
         RunTelemetryStorage.Parry();
         NotifyContractProgress(RunContractKind.Parry, 1);
         AdvanceCounterAchievements(
@@ -866,11 +857,6 @@ public partial class GameManager : MonoBehaviour
             return;
         }
 
-        // Defer this lesson to a later live occurrence, not a stale queued hazard.
-        // Native warnings stay visible even when a tutorial card cannot open yet.
-        if (contextTutorialOpen || introTutorialOpen || upgradeSelectionOpen ||
-            !CanOfferLearningTutorial(ContextTutorialKind.ArenaEvent)) return;
-
         string eventKey = NormalizeTutorialIdentity(eventId);
         if (HasContextTutorialBeenShown(ContextTutorialKind.ArenaEvent, eventKey))
         {
@@ -887,7 +873,6 @@ public partial class GameManager : MonoBehaviour
 
         pendingMapEventTutorials.Add(new PendingMapEventTutorial
         {
-            startedAt = SurvivalTime,
             key = eventKey,
             label = eventLabel,
             hint = eventHint ?? string.Empty
@@ -919,8 +904,6 @@ public partial class GameManager : MonoBehaviour
     // Acá se crea el desafío activo, se sigue su progreso y se decide si terminó bien o venció.
     private void UpdateRunContracts()
     {
-        if (TutorialLearningEnabled && tutorialLearning != null &&
-            tutorialLearning.Current < TutorialLearningFlow.Phase.Resources) return;
         if (!enableRunContracts || IsGameOver || !IsRunActive)
         {
             return;
@@ -1690,7 +1673,6 @@ public partial class GameManager : MonoBehaviour
             DrawBossStateBanner();
             DrawChaosWarningOverlay();
             DrawUpgradeSelectionOverlay();
-            DrawTutorialPracticeHint();
         }
 
         if (runPhase == RunPhase.StartupDelay || runPhase == RunPhase.Countdown || runPhase == RunPhase.GoFlash)
@@ -1861,7 +1843,6 @@ public partial class GameManager : MonoBehaviour
         PlayerController.SetTutorialInputLocked(false);
         Time.timeScale = 0f;
         ApplyDeveloperRunSettings();
-        InitializeTutorialLearning();
         InitializeDifficultyDirector();
     }
 
@@ -2126,67 +2107,12 @@ public partial class GameManager : MonoBehaviour
     // Observa lo que está pasando y frena justo cuando aparece una situación que vale la pena enseñar.
     private void UpdateContextTutorialTriggers()
     {
-        if (contextTutorialOpen || !IsRunActive || playerController == null)
-        {
-            return;
-        }
-
-        if (!contextMovementShown && SurvivalTime >= 0.35f && TryOpenContextTutorial(ContextTutorialKind.Movement))
-        {
-            return;
-        }
-
-        if (!contextInterfaceShown && SurvivalTime >= 1f)
-        {
-            if (TryOpenContextTutorial(ContextTutorialKind.Interface))
-            {
-                return;
-            }
-        }
-
-        if (!contextParryShown && enemyController != null &&
-            enemyController.IsAvailableForCombatTutorial() && SurvivalTime >= 1.2f)
-        {
-            float distance = Vector2.Distance(playerController.GetPosition(), enemyController.GetCurrentPosition());
-            float parryTeachDistance = Mathf.Max(0.65f, playerController.ParryRadius + 0.10f);
-            bool practiceOpportunity = TutorialLearningEnabled && tutorialLearning != null &&
-                tutorialLearning.Current == TutorialLearningFlow.Phase.Parry && tutorialLearning.State.phaseSeconds >= 18f;
-            if ((distance <= parryTeachDistance || practiceOpportunity) && TryOpenContextTutorial(ContextTutorialKind.Parry))
-            {
-                return;
-            }
-        }
-
-        if (!contextGhostDashShown && SurvivalTime >= 3.2f && playerController.IsGhostDashReady)
-        {
-            if (TryOpenContextTutorial(ContextTutorialKind.GhostDash))
-            {
-                return;
-            }
-        }
-
-        bool resourcePractice = TutorialLearningEnabled && tutorialLearning != null &&
-            tutorialLearning.Current == TutorialLearningFlow.Phase.Resources && tutorialLearning.State.phaseSeconds >= 16f;
-        if (!contextScorePickupShown && (deferredScoreLesson || resourcePractice) &&
-            TryOpenContextTutorial(ContextTutorialKind.ScorePickup)) return;
-        if (!contextPowerupShown && deferredPowerupLesson && !string.IsNullOrEmpty(playerController.ActivePowerupLabel) &&
-            TryOpenContextTutorial(ContextTutorialKind.Powerup)) return;
-
-        if (!contextFirewallShown && playerController.IsFirewallBurstReady && TryOpenContextTutorial(ContextTutorialKind.Firewall))
-        {
-            return;
-        }
-
-        if (IsStateHijackUnlocked && !contextStateHijackUnlockShown && bossLevelTwoIntroTimer <= 0f &&
-            TryOpenContextTutorial(ContextTutorialKind.StateHijackUnlock))
-        {
-            return;
-        }
+        if (contextTutorialOpen || !IsRunActive || !UserSettings.GetShowContextTutorial()) return;
 
         while (pendingMapEventTutorials.Count > 0)
         {
             PendingMapEventTutorial pending = pendingMapEventTutorials[0];
-            if (HasContextTutorialBeenShown(ContextTutorialKind.ArenaEvent, pending.key) || SurvivalTime - pending.startedAt > 12f)
+            if (HasContextTutorialBeenShown(ContextTutorialKind.ArenaEvent, pending.key))
             {
                 pendingMapEventTutorials.RemoveAt(0);
             }
@@ -2204,33 +2130,6 @@ public partial class GameManager : MonoBehaviour
                 break;
             }
         }
-
-        if (IsStateHijackUnlocked && playerController.HasStoredHijack)
-        {
-            string hijackKey = $"Hijack:{playerController.StoredHijackLabel}";
-            if (TryOpenContextTutorial(
-                    ContextTutorialKind.StateHijack,
-                    hijackKey,
-                    playerController.StoredHijackLabel,
-                    playerController.StoredHijackHint))
-            {
-                return;
-            }
-        }
-
-        if (enemyController != null && IsBossSpecialState(enemyController.CurrentStateLabel))
-        {
-            string stateRaw = enemyController.CurrentStateLabel;
-            if (TryOpenContextTutorial(
-                    ContextTutorialKind.BossState,
-                    $"Boss:{stateRaw}",
-                    ToBossStateLabel(stateRaw),
-                    GetBossStateTutorialHint(stateRaw)))
-            {
-                return;
-            }
-        }
-
     }
 
     private static string NormalizeTutorialIdentity(string value)
@@ -2290,15 +2189,16 @@ public partial class GameManager : MonoBehaviour
 
     private bool TryOpenContextTutorial(ContextTutorialKind kind, string eventKey = null, string eventLabel = null, string eventHint = null)
     {
-        if (kind == ContextTutorialKind.None || contextTutorialOpen || introTutorialOpen || upgradeSelectionOpen ||
-            !IsRunActive || Time.timeScale <= 0f || SceneTransitionController.IsFading)
+        // Core mechanics are taught in the standalone simulator. Runs only explain live arena events.
+        if (kind != ContextTutorialKind.ArenaEvent && kind != ContextTutorialKind.Breach) return false;
+        if (kind == ContextTutorialKind.None || contextTutorialOpen || introTutorialOpen || upgradeSelectionOpen || !IsRunActive)
         {
             return false;
         }
 
         bool enabled = UserSettings.GetShowContextTutorial();
         bool alreadyHandled = enabled && HasContextTutorialBeenShown(kind, eventKey);
-        if (!ContextTutorialRunGate.TryOffer(enabled, alreadyHandled, CanOfferLearningTutorial(kind),
+        if (!ContextTutorialRunGate.TryOffer(enabled, alreadyHandled,
             () => MarkContextTutorialOpenedThisRun(kind, eventKey)))
         {
             return false;
@@ -2330,7 +2230,6 @@ public partial class GameManager : MonoBehaviour
     private bool HasContextTutorialBeenShown(ContextTutorialKind kind, string eventKey)
     {
         string settingsKey = GetContextTutorialSettingsKey(kind, eventKey);
-        if (kind == ContextTutorialKind.Interface && UserSettings.HasSeenContextTutorial("interface_v2")) return true;
         if (UserSettings.HasSeenContextTutorial(settingsKey))
         {
             return true;
@@ -2372,7 +2271,6 @@ public partial class GameManager : MonoBehaviour
         string settingsKey = GetContextTutorialSettingsKey(kind, eventKey);
         UserSettings.MarkContextTutorialSeen(settingsKey);
         MarkContextTutorialOpenedThisRun(kind, eventKey);
-        CompleteLearningCard(kind);
     }
 
     private void MarkContextTutorialOpenedThisRun(ContextTutorialKind kind, string eventKey)
@@ -2439,7 +2337,7 @@ public partial class GameManager : MonoBehaviour
             case ContextTutorialKind.Upgrade:
                 return "upgrade";
             case ContextTutorialKind.Interface:
-                return "interface_learning_v1_time";
+                return "interface_v2";
             case ContextTutorialKind.ArenaEvent:
                 return BuildDynamicContextTutorialKey("arena_event_v2", eventKey);
             case ContextTutorialKind.Breach:
@@ -2475,7 +2373,6 @@ public partial class GameManager : MonoBehaviour
     {
         float dt = Time.unscaledDeltaTime;
         contextTutorialTimer += dt;
-        if (contextTutorialTimer < TutorialLearningFlow.MinimumReadSeconds) return;
         if (contextTutorialActionFlash > 0f)
         {
             contextTutorialActionFlash -= dt;
@@ -2643,7 +2540,6 @@ public partial class GameManager : MonoBehaviour
         float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 3.2f);
         DrawContextFreezeFrameVignette(accent, pulse);
         DrawContextWorldMarkers(accent, pulse);
-        DrawLearningHudFocus(accent, pulse);
 
         float panelW = Mathf.Min(540f, Screen.width - 32f);
         float panelH = Mathf.Min(220f, Screen.height - 32f);
@@ -2651,8 +2547,7 @@ public partial class GameManager : MonoBehaviour
         DrawTutorialPanel(panel, new Color(0.018f, 0.028f, 0.054f, 0.94f), new Color(accent.r, accent.g, accent.b, 0.62f + pulse * 0.16f));
 
         Rect area = new Rect(panel.x + 20f, panel.y + 16f, panel.width - 40f, panel.height - 30f);
-        string learningTitle = LearningCardTitle();
-        GUI.Label(new Rect(area.x, area.y, area.width, 38f), learningTitle, BuildFittedSingleLineStyle(upgradeTitleStyle, learningTitle, area.width, 38f, 17));
+        GUI.Label(new Rect(area.x, area.y, area.width, 38f), GetContextTutorialTitle(), BuildFittedSingleLineStyle(upgradeTitleStyle, GetContextTutorialTitle(), area.width, 38f, 17));
 
         GUIStyle compactBody = new GUIStyle(tutorialBodyStyle)
         {
@@ -2674,7 +2569,7 @@ public partial class GameManager : MonoBehaviour
         DrawSolidRect(new Rect(progress.x, progress.y, progress.width * Mathf.Clamp01(contextTutorialProgress), progress.height), new Color(accent.r, accent.g, accent.b, 0.92f));
     }
 
-    private const int InterfaceTutorialPhaseCount = 1;
+    private const int InterfaceTutorialPhaseCount = 6;
 
     private static int GetInterfaceTutorialPhaseCount()
     {
@@ -2708,7 +2603,7 @@ public partial class GameManager : MonoBehaviour
         DrawTutorialPanel(panel, new Color(0.012f, 0.024f, 0.048f, 0.96f), new Color(accent.r, accent.g, accent.b, 0.68f));
 
         Rect area = new Rect(panel.x + 20f, panel.y + 14f, panel.width - 40f, panel.height - 26f);
-        string step = "ORIENTACIÓN · UNA SEÑAL A LA VEZ";
+        string step = $"INTERFAZ  {phase + 1}/{GetInterfaceTutorialPhaseCount()}";
         string title = GetInterfaceTutorialPhaseTitle(phase);
         string bodyText = GetInterfaceTutorialPhaseBody(phase);
         GUI.Label(new Rect(area.x, area.y, area.width, 18f), step,
@@ -2726,7 +2621,7 @@ public partial class GameManager : MonoBehaviour
         Rect body = new Rect(area.x, area.y + 58f, area.width, Mathf.Max(38f, area.height - 92f));
         GUI.Label(body, bodyText, BuildFittedWrappedStyle(bodyStyle, bodyText, body.width, body.height, 10));
 
-        string footer = "CLICK PARA VOLVER A JUGAR";
+        string footer = phase == GetInterfaceTutorialPhaseCount() - 1 ? "CLICK PARA TERMINAR" : "CLICK PARA CONTINUAR";
         Rect footerRect = new Rect(area.x, area.yMax - 26f, area.width, 24f);
         DrawSolidRect(footerRect, new Color(accent.r, accent.g, accent.b, 0.14f));
         GUI.Label(footerRect, footer, BuildFittedSingleLineStyle(tutorialHeaderStyle, footer, footerRect.width, footerRect.height, 10));
@@ -2950,11 +2845,11 @@ public partial class GameManager : MonoBehaviour
         switch (contextTutorialKind)
         {
             case ContextTutorialKind.Parry:
-                return "Actívalo justo antes del contacto para rechazar a la anomalía o reflejar un proyectil. Después de probarlo, vuelve a moverte y ensaya otra vez cuando recargue.";
+                return "Actívalo justo antes del impacto para rechazar a la anomalía o reflejar un proyectil. Cada acierto también carga Firewall.";
             case ContextTutorialKind.GhostDash:
-                return "Usa SHIFT para un desplazamiento rápido y cruzar amenazas. El Dash normal no atraviesa paredes: espera su recarga y úsalo otra vez para practicar.";
+                return "El Dash Fantasma te vuelve intangible frente a amenazas durante el desplazamiento. Úsalo para cruzar el peligro y reposicionarte.";
             case ContextTutorialKind.Firewall:
-                return "La barra está completa. El Burst empuja a la anomalía y rechaza proyectiles cercanos. Úsalo para crear espacio; después necesitarás volver a cargarlo.";
+                return "La barra está completa. El Burst empuja enemigos, destruye proyectiles cercanos y crea espacio cuando una ruta queda cerrada.";
             case ContextTutorialKind.ScorePickup:
                 return "Los Datos aumentan tu puntaje y alimentan parte de la carga Firewall. Recolectarlos también mejora las recompensas de la run.";
             case ContextTutorialKind.Powerup:
@@ -4746,11 +4641,6 @@ public partial class GameManager : MonoBehaviour
 
     private bool ShouldOpenUpgradeSelection()
     {
-        if (contextTutorialOpen || introTutorialOpen) return false;
-        if (TutorialLearningEnabled && tutorialLearning != null &&
-            tutorialLearning.Current < TutorialLearningFlow.Phase.Resources) return false;
-        if (!HasContextTutorialBeenShown(ContextTutorialKind.Upgrade, null) &&
-            !CanOfferLearningTutorial(ContextTutorialKind.Upgrade)) return false;
         if (activeOperation.id == ContainmentOperationStorage.ContractId)
         {
             return false;
