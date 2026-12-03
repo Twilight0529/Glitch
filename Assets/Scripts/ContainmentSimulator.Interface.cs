@@ -7,6 +7,8 @@ public sealed partial class ContainmentSimulator
 {
     private static readonly string[] Titles = { "Movimiento", "Dash", "Parry", "Escudo", "Velocidad", "Compacto", "Phase Dash", "Firewall Burst", "Breach" };
     private static readonly Color Panel = new Color(.022f,.041f,.065f,.98f);
+    [SerializeField] private Font displayFont;
+    [SerializeField] private Font readingFont;
     private GUIStyle titleStyle, smallStyle, bodyStyle, buttonStyle;
     private static float UiScale => Mathf.Min(Screen.width / 1000f, Screen.height / 590f, 1.45f);
 
@@ -61,10 +63,11 @@ public sealed partial class ContainmentSimulator
     private void EnsureStyles()
     {
         if (titleStyle != null) return;
-        titleStyle = new GUIStyle(GUI.skin.label) { font = GlobalFontSettings.GetImportantFont(), fontSize = 29 };
-        smallStyle = new GUIStyle(GUI.skin.label) { font = GlobalFontSettings.GetSecondaryFont(), fontSize = 14 };
-        bodyStyle = new GUIStyle(smallStyle) { fontSize = 19, wordWrap = true, alignment = TextAnchor.UpperLeft };
-        buttonStyle = new GUIStyle(smallStyle) { fontSize = 16, alignment = TextAnchor.MiddleCenter };
+        Font readable = readingFont != null ? readingFont : GUI.skin.label.font;
+        titleStyle = new GUIStyle(GUI.skin.label) { font = displayFont != null ? displayFont : readable, fontSize = 29 };
+        smallStyle = new GUIStyle(GUI.skin.label) { font = readable, fontSize = 16, alignment = TextAnchor.MiddleLeft };
+        bodyStyle = new GUIStyle(smallStyle) { fontSize = 20, wordWrap = true, alignment = TextAnchor.UpperLeft };
+        buttonStyle = new GUIStyle(smallStyle) { fontSize = 17, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
     }
 
     private void OnGUI()
