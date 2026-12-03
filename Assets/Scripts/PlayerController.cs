@@ -12,6 +12,7 @@ using UnityEngine.InputSystem;
 public class PlayerController : MonoBehaviour
 {
     public event System.Action<Vector2, float> FirewallBurstReleased;
+    private Material movementTrailMaterial;
     private static readonly GameplayInputGate gameplayInputGate = new GameplayInputGate();
     public static bool CanProcessGameplayActions => gameplayInputGate.Allows(Time.timeScale, SceneTransitionController.IsFading, Time.frameCount);
     public static void SuppressGameplayInputForCurrentFrame() => gameplayInputGate.BlockFrame(Time.frameCount);
@@ -336,6 +337,11 @@ public class PlayerController : MonoBehaviour
     {
         transform.localScale = baseBodyScale;
         visualAnimator?.ResetVisuals();
+    }
+
+    private void OnDestroy()
+    {
+        if (movementTrailMaterial != null) Destroy(movementTrailMaterial);
     }
 
     // Construye una copia renderizable bajo una raiz visual. El objeto padre conserva
@@ -1864,6 +1870,7 @@ public class PlayerController : MonoBehaviour
         trailGo.transform.localScale = Vector3.one;
 
         movementTrail = trailGo.AddComponent<ParticleSystem>();
+        movementTrail.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         ParticleSystem.MainModule main = movementTrail.main;
         main.duration = 1f;
         main.loop = true;
@@ -1895,8 +1902,11 @@ public class PlayerController : MonoBehaviour
         sizeLifetime.size = new ParticleSystem.MinMaxCurve(1f, sizeCurve);
 
         ParticleSystemRenderer trailRenderer = movementTrail.GetComponent<ParticleSystemRenderer>();
-        trailRenderer.material = new Material(Shader.Find("Sprites/Default"));
-        trailRenderer.material.mainTexture = PlayerAvatarSpriteProvider.Get().texture;
+        movementTrailMaterial = new Material(Shader.Find("Sprites/Default"))
+        {
+            mainTexture = PlayerAvatarSpriteProvider.Get().texture
+        };
+        trailRenderer.sharedMaterial = movementTrailMaterial;
         trailRenderer.sortingOrder = 8;
         trailRenderer.renderMode = ParticleSystemRenderMode.Billboard;
         trailRenderer.alignment = ParticleSystemRenderSpace.View;

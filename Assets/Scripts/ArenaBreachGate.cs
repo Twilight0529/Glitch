@@ -24,6 +24,7 @@ public class ArenaBreachGate : MonoBehaviour
     private float age;
     private bool consumed;
     private bool enemyAbsorbed;
+    public bool HasAcceptedPlayer => consumed;
 
     public void Configure(ArenaChaosDirector director, float lifeSeconds, Color tint, Vector2 size)
     {

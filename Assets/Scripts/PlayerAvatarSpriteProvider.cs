@@ -135,7 +135,7 @@ public static class ContainmentRingSpriteProvider
         }
 
         texture.Apply();
-        cached = Sprite.Create(texture, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), size, 0, SpriteMeshType.Tight);
+        cached = Sprite.Create(texture, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), size, 0, SpriteMeshType.FullRect);
         cached.name = "PlayerMechanicRing";
         return cached;
     }

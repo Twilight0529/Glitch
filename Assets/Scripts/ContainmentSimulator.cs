@@ -20,6 +20,7 @@ public sealed partial class ContainmentSimulator : MonoBehaviour
     private SpriteRenderer checkpoint, sweep, turret, target, aim;
     private GameObject pickup;
     private AnomalyProjectile shot;
+    private ArenaBreachGate exitGate;
     private Station station;
     private int checkpointIndex, state;
     private float timer, shotDelay, toggleTime, baseline, boosted, sweepX;
@@ -81,7 +82,7 @@ public sealed partial class ContainmentSimulator : MonoBehaviour
         breachNeedsRelease = false;
         feedback = "";
         checkpoints.Clear();
-        pickup = null; shot = null; checkpoint = sweep = turret = target = aim = null;
+        pickup = null; shot = null; exitGate = null; checkpoint = sweep = turret = target = aim = null;
         var actor = NewObject("Runner", Spawn);
         var body = actor.AddComponent<Rigidbody2D>();
         body.interpolation = RigidbodyInterpolation2D.Interpolate;
@@ -132,7 +133,8 @@ public sealed partial class ContainmentSimulator : MonoBehaviour
                 var portal = NewObject("Breach",new Vector2(8,0));
                 Render(portal,SquareSpriteProvider.Get(),GlitchUiPalette.Information,8).drawMode = SpriteDrawMode.Sliced;
                 var trigger = portal.AddComponent<BoxCollider2D>(); trigger.isTrigger = true; trigger.size = new Vector2(.85f,2.1f);
-                portal.AddComponent<ArenaBreachGate>().Configure(null,600,GlitchUiPalette.Information,new Vector2(.85f,2.1f));
+                exitGate = portal.AddComponent<ArenaBreachGate>();
+                exitGate.Configure(null,600,GlitchUiPalette.Information,new Vector2(.85f,2.1f));
                 sweep = Block(room.transform,new Vector2(-10.7f,0),new Vector2(.13f,8.9f),GlitchUiPalette.Alert,6);
                 sweepX = -10.7f;
                 break;
@@ -152,6 +154,11 @@ public sealed partial class ContainmentSimulator : MonoBehaviour
             return;
         }
         Vector2 pos = player.GetPosition();
+        if (station == Station.Breach && exitGate != null && exitGate.HasAcceptedPlayer)
+        {
+            Pass("Cruzaste antes del barrido. Podés probar una run real.");
+            return;
+        }
         if (!attemptStarted && station == Station.Breach)
         {
             if (breachNeedsRelease)
@@ -249,8 +256,6 @@ public sealed partial class ContainmentSimulator : MonoBehaviour
                         break;
                     }
                 }
-                if (Mathf.Abs(pos.x - 8f) < .65f && Mathf.Abs(pos.y) < 1.1f)
-                { Pass("Cruzaste antes del barrido. Podés probar una run real."); }
                 break;
         }
     }
