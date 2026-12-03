@@ -19,6 +19,7 @@ public class AnomalyProjectile : MonoBehaviour
     private WorldObjectAnimationFx animationFx;
 
     public Vector2 CurrentVelocity => direction * speed;
+    public bool IsReflected => reflected;
 
     public void Configure(
         Vector2 travelDirection,

@@ -11,6 +11,7 @@ using UnityEngine.InputSystem;
 // Los otros sistemas le piden acciones mediante métodos públicos; este componente conserva la última palabra sobre su estado.
 public class PlayerController : MonoBehaviour
 {
+    public event System.Action<Vector2, float> FirewallBurstReleased;
     private static readonly GameplayInputGate gameplayInputGate = new GameplayInputGate();
     public static bool CanProcessGameplayActions => gameplayInputGate.Allows(Time.timeScale, SceneTransitionController.IsFading, Time.frameCount);
     public static void SuppressGameplayInputForCurrentFrame() => gameplayInputGate.BlockFrame(Time.frameCount);
@@ -1223,6 +1224,7 @@ public class PlayerController : MonoBehaviour
         }
 
         SpawnFirewallBurstFx(radius);
+        FirewallBurstReleased?.Invoke(origin, radius);
         visualAnimator?.PlayFirewallBurst();
         GlitchAudioManager.PlayFirewallBurst(transform.position);
         FindAnyObjectByType<GameManager>()?.NotifyFirewallBurstActivated();
