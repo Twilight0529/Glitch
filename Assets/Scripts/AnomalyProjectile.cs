@@ -19,7 +19,7 @@ public class AnomalyProjectile : MonoBehaviour
     private WorldObjectAnimationFx animationFx;
 
     public Vector2 CurrentVelocity => direction * speed;
-    public bool IsReflected => reflected;
+    public event System.Action Reflected;
 
     public void Configure(
         Vector2 travelDirection,
@@ -208,5 +208,6 @@ public class AnomalyProjectile : MonoBehaviour
         transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg);
         GlitchAudioManager.PlayProjectileReflect(transform.position);
         ProjectileReflectionGuideFx.TryShow(this);
+        Reflected?.Invoke();
     }
 }

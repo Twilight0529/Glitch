@@ -190,7 +190,6 @@ public sealed partial class ContainmentSimulator : MonoBehaviour
                     Reposition(new Vector2(-2.1f,0), "A pie no alcanza. Mantené la dirección y activá Shift antes de la franja.");
                 break;
             case Station.Parry:
-                if (shot != null && shot.IsReflected) { Pass("¡Proyectil devuelto! Un Parry acertado también carga Firewall."); break; }
                 if (shot == null && timer >= shotDelay)
                 {
                     SpawnShot(pos); shotDelay = timer + 2.2f;
@@ -323,6 +322,12 @@ public sealed partial class ContainmentSimulator : MonoBehaviour
         go.AddComponent<CircleCollider2D>().isTrigger = true;
         shot = go.AddComponent<AnomalyProjectile>();
         shot.Configure(toward - (Vector2)go.transform.position,5.4f,3.7f,0,null);
+        shot.Reflected += OnPracticeShotReflected;
+    }
+    private void OnPracticeShotReflected()
+    {
+        if (station == Station.Parry && !complete && !leaving)
+            Pass("¡Proyectil devuelto! Un Parry acertado también carga Firewall.");
     }
     private void SpawnData()
     {
