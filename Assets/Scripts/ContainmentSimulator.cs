@@ -49,6 +49,7 @@ public sealed partial class ContainmentSimulator : MonoBehaviour
         roomCamera.clearFlags = CameraClearFlags.SolidColor;
         roomCamera.backgroundColor = new Color(.012f,.02f,.036f);
         Cursor.visible = true;
+        CacheTerminalEffects();
         BuildBackground();
         BuildStation(Station.Movement);
     }
@@ -74,6 +75,7 @@ public sealed partial class ContainmentSimulator : MonoBehaviour
         room = new GameObject("Exercise: " + next);
         room.transform.SetParent(transform, false);
         station = next;
+        terminalStationOpenedAt = Time.unscaledTime;
         state = checkpointIndex = 0;
         timer = toggleTime = baseline = boosted = 0f;
         shotDelay = 1.4f;
@@ -312,7 +314,13 @@ public sealed partial class ContainmentSimulator : MonoBehaviour
             PlayerPrefs.SetInt(CompletedKey, 1); PlayerPrefs.Save();
         }
     }
-    private void Pass(string message) { complete = true; feedback = message; GlitchAudioManager.PlayMenuConfirm(); }
+    private void Pass(string message)
+    {
+        complete = true;
+        terminalCompletedAt = Time.unscaledTime;
+        feedback = message;
+        GlitchAudioManager.PlayMenuConfirm();
+    }
     private void Reposition(Vector2 pos,string message) { player.TeleportTo(pos); qualified = false; feedback = message; }
     private void SpawnShot(Vector2 toward)
     {

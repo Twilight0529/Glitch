@@ -9,7 +9,7 @@ public sealed partial class ContainmentSimulator
     private static readonly Color Panel = new Color(.022f,.041f,.065f,.98f);
     [SerializeField] private Font displayFont;
     [SerializeField] private Font readingFont;
-    private GUIStyle titleStyle, smallStyle, bodyStyle, buttonStyle, guideNameStyle;
+    private GUIStyle titleStyle, smallStyle, bodyStyle, buttonStyle, guideNameStyle, terminalIndexStyle;
     private static float UiScale => Mathf.Min(Screen.width / 1000f, Screen.height / 590f, 1.45f);
 
     private void LayoutCamera()
@@ -69,6 +69,7 @@ public sealed partial class ContainmentSimulator
         bodyStyle = new GUIStyle(smallStyle) { fontSize = 20, wordWrap = true, alignment = TextAnchor.UpperLeft };
         buttonStyle = new GUIStyle(smallStyle) { fontSize = 17, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
         guideNameStyle = new GUIStyle(smallStyle) { alignment = TextAnchor.MiddleCenter, fontSize = 13, fontStyle = FontStyle.Bold };
+        terminalIndexStyle = new GUIStyle(guideNameStyle) { fontSize = 22 };
     }
 
     private void OnGUI()
@@ -82,30 +83,22 @@ public sealed partial class ContainmentSimulator
         {
             GUI.matrix = Matrix4x4.Scale(new Vector3(s,s,1)) * old;
             float width = Screen.width / s, height = Screen.height / s, left = (width-960f)*.5f;
-            Fill(new Rect(0,0,width,122),roomCamera.backgroundColor);
-            Fill(new Rect(0,height-133,width,133),roomCamera.backgroundColor);
             var accent = Accent();
-            Surface(new Rect(left,14,960,94),accent);
-            Label(new Rect(left+20,21,580,23),"SIMULADOR DE CONTENCIÓN",smallStyle,GlitchUiPalette.Information);
-            Label(new Rect(left+20,45,530,42),$"{(int)station+1:00}  {Titles[(int)station]}",titleStyle,Color.white);
-            for (int i=0;i<StationCount;i++)
-            {
-                bool done = i < (int)station || i == (int)station && complete;
-                Color fill = done ? GlitchUiPalette.Success : i == (int)station ? accent : new Color(.16f,.23f,.31f);
-                Fill(new Rect(left+22+i*45,92,38,3), fill);
-            }
-            DrawMechanicMeter(left+565,43);
-            if (!menuOpen && !finished && Action(new Rect(left+825,31,115,44),"Menú · Esc",GlitchUiPalette.Neutral))
+            DrawTerminalShell(width,height,s,accent);
+            DrawTerminalHeader(left,accent);
+            DrawMechanicMeter(left+553,30);
+            if (!menuOpen && !finished && Action(new Rect(left+815,34,124,48),"Menú · Esc",GlitchUiPalette.Information))
                 SetMenuOpen(true);
 
-            Surface(new Rect(left,height-118,960,102),complete?GlitchUiPalette.Success:accent);
+            Color commAccent = complete ? GlitchUiPalette.Success : accent;
+            DrawTerminalComms(new Rect(left,height-118,960,102),commAccent);
             TutorialGuidePortrait.Draw(new Rect(left+19,height-103,54,54));
             Label(new Rect(left+12,height-50,68,23),TutorialGuidePortrait.Name,guideNameStyle,GlitchUiPalette.Information);
             Label(new Rect(left+91,height-112,complete?609:838,28),complete?"EJERCICIO COMPLETADO":ControlLabel(),smallStyle,
                 complete?GlitchUiPalette.Success:accent);
             Label(new Rect(left+91,height-82,complete?609:838,57),string.IsNullOrEmpty(feedback)?Instruction():feedback,bodyStyle,GlitchUiPalette.Neutral);
             if (complete && !menuOpen && !finished && Action(new Rect(left+728,height-89,212,55),
-                station==Station.Breach?"Finalizar · Enter":"Continuar · Enter",GlitchUiPalette.Success)) Advance();
+                station==Station.Breach?"Finalizar · Enter":"Continuar · Enter",GlitchUiPalette.Success,true)) Advance();
             if (menuOpen || finished) DrawOptions(width,height);
         }
         finally { GUI.matrix = old; }
@@ -115,13 +108,15 @@ public sealed partial class ContainmentSimulator
     {
         Fill(new Rect(0,0,w,h),new Color(.005f,.012f,.025f,.82f));
         float x=(w-530)*.5f, y=(h-270)*.5f;
-        Surface(new Rect(x,y,530,270),finished?GlitchUiPalette.Success:GlitchUiPalette.Information);
-        Label(new Rect(x+24,y+20,482,44),finished?"Entrenamiento completo":"Simulador en pausa",titleStyle,Color.white);
+        Color accent = finished?GlitchUiPalette.Success:GlitchUiPalette.Information;
+        TerminalPanel(new Rect(x,y,530,270),accent);
+        TutorialGuidePortrait.Draw(new Rect(x+22,y+18,46,46));
+        Label(new Rect(x+79,y+20,427,44),finished?"Entrenamiento completo":"Simulador en pausa",titleStyle,Color.white);
         Label(new Rect(x+24,y+72,482,48),finished?"Ya probaste los controles, los cuatro powerups y la salida por Breach."
             :"Podés repetir este ejercicio sin perder las estaciones anteriores.",bodyStyle,GlitchUiPalette.Neutral);
         if (finished)
         {
-            if (Action(new Rect(x+24,y+129,482,48),"Jugar contención",GlitchUiPalette.Success)) Leave("Level1");
+            if (Action(new Rect(x+24,y+129,482,48),"Jugar contención",GlitchUiPalette.Success,true)) Leave("Level1");
         }
         else
         {
@@ -139,6 +134,7 @@ public sealed partial class ContainmentSimulator
         Color accent = Accent(); float seconds;
         switch (station)
         {
+            case Station.Movement: name = $"MARCAS  ·  {Mathf.Min(checkpointIndex,checkpoints.Count)}/{checkpoints.Count}"; fraction = complete?1f:checkpointIndex/(float)Mathf.Max(1,checkpoints.Count); break;
             case Station.Dash: name = player.IsGhostDashReady ? "DASH LISTO" : "RECARGA DASH"; fraction = player.GhostDashCooldownNormalized; break;
             case Station.Parry: name = player.IsParryReady ? "PARRY LISTO" : "RECARGA PARRY"; fraction = player.ParryCooldownNormalized; break;
             case Station.Shield:
@@ -164,10 +160,7 @@ public sealed partial class ContainmentSimulator
         name += seconds > 0 ? $" · {seconds:0.0}s" : " · SIN EFECTO";
         if (seconds > 0 && seconds <= 3) accent = GlitchUiPalette.Alert;
         meter:
-        if (icon != null) GUI.DrawTexture(new Rect(x,y+1,23,23),icon.texture,ScaleMode.ScaleToFit);
-        Label(new Rect(x+(icon==null?0:29),y,235,25),name,smallStyle,accent);
-        Fill(new Rect(x,y+31,220,6),new Color(.13f,.20f,.26f));
-        Fill(new Rect(x,y+31,220*Mathf.Clamp01(fraction),6),accent);
+        DrawTerminalMeter(new Rect(x,y,242,55),name,fraction,accent,icon);
     }
 
     private void DrawWorldLabels(float scale)
@@ -233,18 +226,16 @@ public sealed partial class ContainmentSimulator
     };
     private static void Fill(Rect rect,Color color)
     { Color saved=GUI.color; GUI.color=color; GUI.DrawTexture(rect,Texture2D.whiteTexture); GUI.color=saved; }
-    private static void Surface(Rect rect,Color accent)
-    {
-        Fill(rect,Panel); Fill(new Rect(rect.x,rect.y,rect.width,1),GlitchUiPalette.WithAlpha(accent,.5f));
-        Fill(new Rect(rect.x,rect.y,3,rect.height),accent);
-    }
     private static void Label(Rect rect,string content,GUIStyle style,Color color)
     { Color saved=GUI.contentColor; GUI.contentColor=color; GUI.Label(rect,content,style); GUI.contentColor=saved; }
-    private bool Action(Rect rect,string label,Color accent)
+    private bool Action(Rect rect,string label,Color accent,bool primary = false)
     {
-        bool hover=rect.Contains(Event.current.mousePosition);
-        Fill(rect,GlitchUiPalette.WithAlpha(accent,hover?.26f:.13f));
-        Fill(new Rect(rect.x,rect.yMax-2,rect.width,2),GlitchUiPalette.WithAlpha(accent,hover?.9f:.48f));
+        bool hover = rect.Contains(Event.current.mousePosition);
+        if (Event.current.type == EventType.Repaint)
+        {
+            GlitchUiSkin.Button(rect,accent,hover?1f:0f,primary,true);
+            DrawTerminalCorners(rect,hover?accent:GlitchUiPalette.WithAlpha(accent,.48f),6f,1f);
+        }
         return GUI.Button(rect,label,buttonStyle);
     }
 }
