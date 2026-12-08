@@ -121,7 +121,10 @@ public partial class MainMenuController : MonoBehaviour
     private GUIStyle creditLinkStyle;
     private int cachedScreenWidth;
     private int cachedScreenHeight;
-    private float cachedUiScale = -1f;
+    private float menuCanvasScale = 1f;
+    private float MenuCanvasWidth => Screen.width / menuCanvasScale;
+    private float MenuCanvasHeight => Screen.height / menuCanvasScale;
+    private Vector2 menuScaleDragRange;
     private float blackOverlayAlpha = 1f;
     private float transitionTimer;
     private MenuTransitionState transitionState;
@@ -212,7 +215,7 @@ public partial class MainMenuController : MonoBehaviour
             GUI.enabled = false;
             DrawMainMenu();
             GUI.enabled = setupPreviousEnabled;
-            DrawPlayerNameSetup();
+            DrawScaledMenuView(MenuView.PlayerName);
             DrawTransitionBlackOverlay();
             return;
         }
@@ -222,54 +225,7 @@ public partial class MainMenuController : MonoBehaviour
         bool previousEnabled = GUI.enabled;
         ApplyMenuPageTransition(previousMatrix, previousColor);
 
-        if (showMechanicsReference)
-        {
-            DrawMechanicsReference();
-        }
-        else if (showTelemetry)
-        {
-            DrawTelemetryMenu();
-        }
-        else if (showAccessibility)
-        {
-            DrawAccessibilityMenu();
-        }
-        else if (showOptions)
-        {
-            DrawOptionsMenu();
-        }
-        else if (showStats)
-        {
-            DrawStatsMenu();
-        }
-        else if (showOperations)
-        {
-            DrawOperationsMenu();
-        }
-        else if (showDeveloperMenu)
-        {
-            DrawDeveloperMenu();
-        }
-        else if (showUnlocks)
-        {
-            DrawUnlocksMenu();
-        }
-        else if (showCredits)
-        {
-            DrawCreditsMenu();
-        }
-        else if (showPlayHub)
-        {
-            DrawPlayHub();
-        }
-        else if (showArchiveHub)
-        {
-            DrawArchiveHub();
-        }
-        else
-        {
-            DrawMainMenu();
-        }
+        DrawScaledMenuView(GetCurrentMenuView());
 
         GUI.matrix = previousMatrix;
         GUI.color = previousColor;
@@ -481,7 +437,7 @@ public partial class MainMenuController : MonoBehaviour
     private void DrawPlayerNameSetup()
     {
         DrawScreenFade(0.72f);
-        Rect panel = CenterRect(Mathf.Min(480f, Screen.width - 32f), 230f);
+        Rect panel = CenterRect(480f, 230f);
         DrawPanel(panel, new Color(0.018f, 0.030f, 0.060f, 0.98f), GlitchUiPalette.Information);
         Rect area = new Rect(panel.x + 28f, panel.y + 22f, panel.width - 56f, panel.height - 44f);
         GUI.Label(new Rect(area.x, area.y, area.width, 42f), "TU NOMBRE", panelTitleStyle);
@@ -491,7 +447,7 @@ public partial class MainMenuController : MonoBehaviour
         GUIStyle fieldStyle = new GUIStyle(GUI.skin.textField)
         {
             font = uiFont,
-            fontSize = Mathf.Max(15, Mathf.RoundToInt(18f * uiScale)),
+            fontSize = 18,
             alignment = TextAnchor.MiddleCenter
         };
         playerNameDraft = GUI.TextField(new Rect(area.x, area.y + 82f, area.width, 42f), playerNameDraft, 16, fieldStyle);
@@ -514,9 +470,56 @@ public partial class MainMenuController : MonoBehaviour
         }
     }
 
-    private static Rect CenterRect(float width, float height)
+    private float PreferredMenuScale => Mathf.Clamp(Screen.height / 800f, 1f, 2.2f) * uiScale;
+
+    private void DrawScaledMenuView(MenuView view)
     {
-        return new Rect((Screen.width - width) * 0.5f, (Screen.height - height) * 0.5f, width, height);
+        if (view == MenuView.Main) { DrawMainMenu(); return; }
+
+        // Fit the entire panel; stretching only the text would clip labels and controls.
+        Vector2 size = view switch
+        {
+            MenuView.Options => new Vector2(640f, 540f),
+            MenuView.Operations => new Vector2(900f, 560f),
+            MenuView.Stats => new Vector2(720f, 520f),
+            MenuView.Unlocks => new Vector2(700f, 520f),
+            MenuView.Credits => new Vector2(760f, 540f),
+            MenuView.Developer => new Vector2(720f, 620f),
+            MenuView.PlayerName => new Vector2(480f, 230f),
+            MenuView.Play or MenuView.Archive => new Vector2(620f, 460f),
+            MenuView.SimulatorOffer => new Vector2(620f, 390f),
+            MenuView.Accessibility or MenuView.Telemetry => new Vector2(620f, 490f),
+            _ => new Vector2(620f, 560f)
+        };
+        Matrix4x4 previous = GUI.matrix;
+        float previousScale = menuCanvasScale;
+        try
+        {
+            menuCanvasScale = Mathf.Min(PreferredMenuScale, Screen.width / (size.x + 48f), Screen.height / (size.y + 48f));
+            GUI.matrix = previous * Matrix4x4.Scale(new Vector3(menuCanvasScale, menuCanvasScale, 1f));
+            switch (view)
+            {
+                case MenuView.PlayerName: DrawPlayerNameSetup(); break;
+                case MenuView.Guide: DrawMechanicsReference(); break;
+                case MenuView.Telemetry: DrawTelemetryMenu(); break;
+                case MenuView.Accessibility: DrawAccessibilityMenu(); break;
+                case MenuView.Options: DrawOptionsMenu(); break;
+                case MenuView.Stats: DrawStatsMenu(); break;
+                case MenuView.Operations: DrawOperationsMenu(); break;
+                case MenuView.Developer: DrawDeveloperMenu(); break;
+                case MenuView.Unlocks: DrawUnlocksMenu(); break;
+                case MenuView.Credits: DrawCreditsMenu(); break;
+                case MenuView.Play:
+                case MenuView.SimulatorOffer: DrawPlayHub(); break;
+                case MenuView.Archive: DrawArchiveHub(); break;
+            }
+        }
+        finally { GUI.matrix = previous; menuCanvasScale = previousScale; }
+    }
+
+    private Rect CenterRect(float width, float height)
+    {
+        return new Rect((MenuCanvasWidth - width) * 0.5f, (MenuCanvasHeight - height) * 0.5f, width, height);
     }
 
     private static bool WasDeveloperTogglePressed()
@@ -718,7 +721,7 @@ public partial class MainMenuController : MonoBehaviour
     {
         DrawScreenFade(0.48f);
         float bob = 0f;
-        Rect panel = CenterRect(Mathf.Min(620f, Screen.width - 34f), Mathf.Min(preferredHeight, Screen.height - 34f));
+        Rect panel = CenterRect(620f, preferredHeight);
         panel.y += bob;
         DrawPanel(panel, new Color(0.025f, 0.045f, 0.08f, 0.94f), new Color(accent.r, accent.g, accent.b, 0.58f));
         DrawPanelFx(panel, accent, 0.12f);
@@ -742,7 +745,7 @@ public partial class MainMenuController : MonoBehaviour
     {
         DrawScreenFade(0.48f);
         float bob = 0f;
-        Rect panel = CenterRect(Mathf.Min(900f, Screen.width - 34f), Mathf.Min(560f, Screen.height - 34f));
+        Rect panel = CenterRect(900f, 560f);
         panel.y += bob;
         DrawPanel(panel, new Color(0.025f, 0.04f, 0.08f, 0.94f), new Color(0.48f, 0.90f, 1f, 0.58f));
         DrawPanelFx(panel, new Color(0.50f, 0.95f, 1f, 1f), 0.11f);
@@ -957,12 +960,12 @@ public partial class MainMenuController : MonoBehaviour
         GUILayout.EndArea();
     }
 
-    private static float GetMainMenuLayout(out Rect mainPanel, out Rect rankingPanel, out bool sideBySide)
+    private float GetMainMenuLayout(out Rect mainPanel, out Rect rankingPanel, out bool sideBySide)
     {
         const float mainW = 570f, mainH = 450f;
         const float rankW = 430f, rankH = 340f;
         const float margin = 26f, gap = 26f, stackGap = 18f, stackRankH = 248f;
-        float preferredScale = Mathf.Clamp(Screen.height / 800f, 1f, 2.2f);
+        float preferredScale = PreferredMenuScale;
         float sideWidth = mainW + gap + rankW;
         float sideScale = Mathf.Min(preferredScale, Screen.width / (sideWidth + margin * 2f), Screen.height / (mainH + margin * 2f));
         float stackHeight = mainH + stackGap + stackRankH;
@@ -994,7 +997,7 @@ public partial class MainMenuController : MonoBehaviour
     {
         DrawScreenFade(0.46f);
         float bob = 0f;
-        Rect panel = CenterRect(Mathf.Min(640f, Screen.width - 42f), Mathf.Min(540f, Screen.height - 42f));
+        Rect panel = CenterRect(640f, 540f);
         panel.y += bob;
         DrawPanel(panel, new Color(0.03f, 0.05f, 0.09f, 0.90f), new Color(0.47f, 0.56f, 0.72f, 0.55f));
         DrawPanelFx(panel, new Color(0.58f, 0.82f, 1f, 1f), 0.09f);
@@ -1046,7 +1049,7 @@ public partial class MainMenuController : MonoBehaviour
         }
 
         DrawStatsSection(interfaceBox, "Interfaz", new Color(0.74f, 0.88f, 1f, 1f));
-        float newUiScale = DrawOptionSlider(interfaceBox, 42f, "Escala del menu", uiScale, UserSettings.MinMenuUiScale, UserSettings.MaxMenuUiScale);
+        float newUiScale = DrawMenuScaleSlider(interfaceBox);
         if (!Mathf.Approximately(newUiScale, uiScale))
         {
             uiScale = newUiScale;
@@ -1156,7 +1159,7 @@ public partial class MainMenuController : MonoBehaviour
     {
         DrawScreenFade(0.46f);
         float bob = 0f;
-        Rect panel = CenterRect(Mathf.Min(720f, Screen.width - 42f), Mathf.Min(520f, Screen.height - 42f));
+        Rect panel = CenterRect(720f, 520f);
         panel.y += bob;
         DrawPanel(panel, new Color(0.03f, 0.05f, 0.09f, 0.92f), new Color(0.54f, 0.76f, 1f, 0.55f));
         DrawPanelFx(panel, new Color(0.50f, 0.92f, 1f, 1f), 0.10f);
@@ -1232,7 +1235,7 @@ public partial class MainMenuController : MonoBehaviour
     {
         DrawScreenFade(0.48f);
         float bob = 0f;
-        Rect panel = CenterRect(Mathf.Min(760f, Screen.width - 42f), Mathf.Min(540f, Screen.height - 42f));
+        Rect panel = CenterRect(760f, 540f);
         panel.y += bob;
         DrawPanel(panel, new Color(0.03f, 0.05f, 0.09f, 0.92f), new Color(0.72f, 0.62f, 1f, 0.58f));
         DrawPanelFx(panel, new Color(0.82f, 0.64f, 1f, 1f), 0.10f);
@@ -1301,7 +1304,7 @@ public partial class MainMenuController : MonoBehaviour
         GUIStyle linkStyle = new GUIStyle(creditLinkStyle)
         {
             alignment = TextAnchor.MiddleLeft,
-            fontSize = Mathf.RoundToInt(16f * uiScale)
+            fontSize = 16
         };
         linkStyle.normal.textColor = hovered ? Color.white : accent;
         if (GUI.Button(linkRect, link.title, linkStyle))
@@ -1351,6 +1354,52 @@ public partial class MainMenuController : MonoBehaviour
         Rect valueRect = new Rect(row.x + row.width * 0.60f, row.y, row.width * 0.38f, row.height);
         GUI.Label(labelRect, label, BuildFittedSingleLineStyle(paragraphStyle, label, labelRect.width, labelRect.height, 10));
         GUI.Label(valueRect, value, BuildFittedSingleLineStyle(rankingScoreStyle, value, valueRect.width, valueRect.height, 10));
+    }
+
+    private float DrawMenuScaleSlider(Rect container)
+    {
+        const float min = UserSettings.MinMenuUiScale, max = UserSettings.MaxMenuUiScale;
+        Rect label = new Rect(container.x + 14f, container.y + 42f, container.width - 28f, 22f);
+        Rect hit = new Rect(label.x, label.yMax + 4f, label.width, 18f);
+        Rect track = new Rect(hit.x + 6f, hit.center.y - 2f, hit.width - 12f, 4f);
+        Event current = Event.current;
+        int id = GUIUtility.GetControlID(0x481A9, FocusType.Keyboard);
+        EventType action = current.GetTypeForControl(id);
+        float value = uiScale;
+
+        if (GUI.enabled && action == EventType.MouseDown && current.button == 0 && hit.Contains(current.mousePosition))
+        {
+            // The panel resizes while dragging. Keep this gesture mapped to the original screen-space track.
+            menuScaleDragRange = new Vector2(GUIUtility.GUIToScreenPoint(track.min).x, GUIUtility.GUIToScreenPoint(track.max).x);
+            GUIUtility.hotControl = id;
+            GUIUtility.keyboardControl = id;
+            value = Mathf.Lerp(min, max, Mathf.InverseLerp(menuScaleDragRange.x, menuScaleDragRange.y, GUIUtility.GUIToScreenPoint(current.mousePosition).x));
+            current.Use();
+        }
+        else if ((action == EventType.MouseDrag || (action == EventType.MouseUp && current.button == 0)) && GUIUtility.hotControl == id)
+        {
+            value = Mathf.Lerp(min, max, Mathf.InverseLerp(menuScaleDragRange.x, menuScaleDragRange.y, GUIUtility.GUIToScreenPoint(current.mousePosition).x));
+            if (action == EventType.MouseUp) GUIUtility.hotControl = 0;
+            current.Use();
+        }
+        else if (GUI.enabled && action == EventType.KeyDown && GUIUtility.keyboardControl == id &&
+                 (current.keyCode == KeyCode.LeftArrow || current.keyCode == KeyCode.RightArrow))
+        {
+            value = Mathf.Clamp(value + (current.keyCode == KeyCode.RightArrow ? .05f : -.05f), min, max);
+            current.Use();
+        }
+
+        GUI.Label(new Rect(label.x, label.y, label.width - 60f, label.height), "Escala de los menús", paragraphStyle);
+        GUI.Label(new Rect(label.xMax - 58f, label.y, 58f, label.height), $"{Mathf.RoundToInt(value * 100f)}%", rankingScoreStyle);
+        if (current.type == EventType.Repaint)
+        {
+            float filled = track.width * Mathf.InverseLerp(min, max, value);
+            Color accent = GlitchUiPalette.Information;
+            DrawSolidRect(track, GlitchUiSkin.Border);
+            DrawSolidRect(new Rect(track.x, track.y, filled, track.height), GlitchUiPalette.WithAlpha(accent, .65f));
+            DrawSolidRect(new Rect(track.x + filled - 5f, hit.center.y - 6f, 10f, 12f), GUIUtility.keyboardControl == id ? Color.white : accent);
+        }
+        return value;
     }
 
     private float DrawOptionSlider(
@@ -1404,7 +1453,7 @@ public partial class MainMenuController : MonoBehaviour
     {
         DrawScreenFade(0.46f);
         float bob = 0f;
-        Rect panel = CenterRect(Mathf.Min(700f, Screen.width - 42f), Mathf.Min(520f, Screen.height - 42f));
+        Rect panel = CenterRect(700f, 520f);
         panel.y += bob;
         DrawPanel(panel, new Color(0.03f, 0.05f, 0.09f, 0.92f), new Color(0.52f, 0.78f, 1f, 0.55f));
         DrawPanelFx(panel, new Color(0.48f, 0.94f, 1f, 1f), 0.10f);
@@ -1484,7 +1533,7 @@ public partial class MainMenuController : MonoBehaviour
     private void DrawDeveloperMenu()
     {
         DrawScreenFade(0.52f);
-        Rect panel = CenterRect(Mathf.Min(720f, Screen.width - 42f), Mathf.Min(620f, Screen.height - 42f));
+        Rect panel = CenterRect(720f, 620f);
         DrawPanel(panel, new Color(0.04f, 0.035f, 0.06f, 0.94f), new Color(1f, 0.58f, 0.78f, 0.62f));
         DrawPanelFx(panel, new Color(1f, 0.48f, 0.86f, 1f), 0.13f);
 
@@ -2257,11 +2306,11 @@ public partial class MainMenuController : MonoBehaviour
 #endif
     }
 
-    private static void DrawScreenFade(float alpha)
+    private void DrawScreenFade(float alpha)
     {
         Color old = GUI.color;
         GUI.color = new Color(0f, 0f, 0f, Mathf.Clamp01(alpha));
-        GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), Texture2D.whiteTexture);
+        GUI.DrawTexture(new Rect(0f, 0f, MenuCanvasWidth, MenuCanvasHeight), Texture2D.whiteTexture);
         GUI.color = old;
     }
 
@@ -2734,7 +2783,7 @@ public partial class MainMenuController : MonoBehaviour
         GUIStyle style = new GUIStyle(creditLinkStyle)
         {
             alignment = TextAnchor.MiddleRight,
-            fontSize = Mathf.RoundToInt(14f * uiScale)
+            fontSize = 14
         };
         style.normal.textColor = hovered ? Color.white : new Color(color.r, color.g, color.b, 0.82f);
         GUI.Label(rect, label, style);
@@ -2787,28 +2836,28 @@ public partial class MainMenuController : MonoBehaviour
         GUIStyle commandStyle = new GUIStyle(rankingRowStyle)
         {
             alignment = TextAnchor.MiddleLeft,
-            fontSize = Mathf.RoundToInt((emphasis ? 23f : 20f) * uiScale),
+            fontSize = emphasis ? 23 : 20,
             clipping = TextClipping.Clip
         };
         commandStyle.normal.textColor = Color.Lerp(new Color(0.84f, 0.90f, 1f, 0.92f), Color.white, hover);
         float availableTextWidth = rect.xMax - textX - arrowSpace;
-        float titleWidth = Mathf.Min(availableTextWidth, commandStyle.CalcSize(new GUIContent(title)).x + (8f * uiScale));
+        float titleWidth = Mathf.Min(availableTextWidth, commandStyle.CalcSize(new GUIContent(title)).x + 8f);
         GUI.Label(new Rect(textX, rect.y, titleWidth, rect.height), title, commandStyle);
 
         if (!string.IsNullOrWhiteSpace(metric))
         {
-            float metricX = textX + titleWidth + (8f * uiScale);
+            float metricX = textX + titleWidth + 8f;
             float metricWidth = Mathf.Max(0f, rect.xMax - metricX - arrowSpace);
-            if (metricWidth >= 78f * uiScale)
+            if (metricWidth >= 78f)
             {
                 string metricLabel = $"DATOS  {metric}";
                 GUIStyle metricStyle = new GUIStyle(rankingScoreStyle)
                 {
                     alignment = TextAnchor.MiddleCenter,
-                    fontSize = Mathf.RoundToInt(14f * uiScale)
+                    fontSize = 14
                 };
-                float chipWidth = Mathf.Min(metricWidth, metricStyle.CalcSize(new GUIContent(metricLabel)).x + (18f * uiScale));
-                Rect chip = new Rect(metricX, rect.center.y - (14f * uiScale), chipWidth, 28f * uiScale);
+                float chipWidth = Mathf.Min(metricWidth, metricStyle.CalcSize(new GUIContent(metricLabel)).x + 18f);
+                Rect chip = new Rect(metricX, rect.center.y - 14f, chipWidth, 28f);
                 DrawSolidRect(chip, new Color(1f, 0.76f, 0.32f, 0.10f + hover * 0.06f));
                 DrawSolidRect(new Rect(chip.x, chip.yMax - 2f, chip.width, 2f), new Color(1f, 0.82f, 0.46f, 0.62f + hover * 0.24f));
                 GUI.Label(chip, metricLabel, metricStyle);
@@ -3048,20 +3097,18 @@ public partial class MainMenuController : MonoBehaviour
     {
         if (titleStyle != null &&
             cachedScreenWidth == Screen.width &&
-            cachedScreenHeight == Screen.height &&
-            Mathf.Abs(cachedUiScale - uiScale) < 0.001f)
+            cachedScreenHeight == Screen.height)
         {
             return;
         }
 
         cachedScreenWidth = Screen.width;
         cachedScreenHeight = Screen.height;
-        cachedUiScale = uiScale;
 
         titleStyle = new GUIStyle(GUI.skin.label)
         {
             font = titleFont,
-            fontSize = Mathf.RoundToInt(48f * uiScale),
+            fontSize = 48,
             fontStyle = FontStyle.Bold,
             alignment = TextAnchor.MiddleCenter,
             clipping = TextClipping.Overflow,
@@ -3072,7 +3119,7 @@ public partial class MainMenuController : MonoBehaviour
         panelTitleStyle = new GUIStyle(GUI.skin.label)
         {
             font = uiFont,
-            fontSize = Mathf.RoundToInt(30f * uiScale),
+            fontSize = 30,
             fontStyle = FontStyle.Bold,
             alignment = TextAnchor.MiddleCenter
         };
@@ -3081,7 +3128,7 @@ public partial class MainMenuController : MonoBehaviour
         paragraphStyle = new GUIStyle(GUI.skin.label)
         {
             font = uiFont,
-            fontSize = Mathf.RoundToInt(GlitchUiSkin.BodySize * uiScale),
+            fontSize = GlitchUiSkin.BodySize,
             alignment = TextAnchor.MiddleLeft
         };
         paragraphStyle.normal.textColor = GlitchUiSkin.Text;
@@ -3089,7 +3136,7 @@ public partial class MainMenuController : MonoBehaviour
         rankingTitleStyle = new GUIStyle(GUI.skin.label)
         {
             font = uiFont,
-            fontSize = Mathf.RoundToInt(24f * uiScale),
+            fontSize = 24,
             fontStyle = FontStyle.Bold,
             alignment = TextAnchor.MiddleCenter
         };
@@ -3098,7 +3145,7 @@ public partial class MainMenuController : MonoBehaviour
         rankingRowStyle = new GUIStyle(GUI.skin.label)
         {
             font = uiFont,
-            fontSize = Mathf.RoundToInt(15f * uiScale),
+            fontSize = 15,
             alignment = TextAnchor.MiddleLeft
         };
         rankingRowStyle.normal.textColor = new Color(0.90f, 0.94f, 1f, 0.95f);
@@ -3106,7 +3153,7 @@ public partial class MainMenuController : MonoBehaviour
         rankingScoreStyle = new GUIStyle(GUI.skin.label)
         {
             font = uiFont,
-            fontSize = Mathf.RoundToInt(17f * uiScale),
+            fontSize = 17,
             fontStyle = FontStyle.Bold,
             alignment = TextAnchor.MiddleRight
         };
@@ -3115,7 +3162,7 @@ public partial class MainMenuController : MonoBehaviour
         bandLabelStyle = new GUIStyle(GUI.skin.label)
         {
             font = titleFont,
-            fontSize = Mathf.RoundToInt(22f * uiScale),
+            fontSize = 22,
             fontStyle = FontStyle.Bold,
             alignment = TextAnchor.UpperRight
         };
@@ -3124,7 +3171,7 @@ public partial class MainMenuController : MonoBehaviour
         buttonStyle = new GUIStyle(GUI.skin.button)
         {
             font = uiFont,
-            fontSize = Mathf.RoundToInt(18f * uiScale),
+            fontSize = 18,
             fontStyle = FontStyle.Bold,
             alignment = TextAnchor.MiddleCenter,
             padding = new RectOffset(12, 12, 8, 8)
@@ -3136,7 +3183,7 @@ public partial class MainMenuController : MonoBehaviour
         menuButtonLabelStyle = new GUIStyle(GUI.skin.label)
         {
             font = uiFont,
-            fontSize = Mathf.RoundToInt(GlitchUiSkin.ControlSize * uiScale),
+            fontSize = GlitchUiSkin.ControlSize,
             fontStyle = FontStyle.Bold,
             alignment = TextAnchor.MiddleCenter
         };
@@ -3146,7 +3193,7 @@ public partial class MainMenuController : MonoBehaviour
         creditLinkStyle = new GUIStyle(paragraphStyle)
         {
             font = uiFont,
-            fontSize = Mathf.RoundToInt(13f * uiScale),
+            fontSize = 13,
             fontStyle = FontStyle.Bold,
             alignment = TextAnchor.MiddleLeft,
             clipping = TextClipping.Clip,
@@ -3188,7 +3235,6 @@ public partial class MainMenuController : MonoBehaviour
     {
         UserSettings.ResetOptions();
         LoadSettings();
-        cachedUiScale = -1f;
         optionsActionMessage = "Opciones restauradas.";
         optionsActionMessageExpireAt = Time.unscaledTime + 2.2f;
         GlitchAudioManager.PlayMenuBack();

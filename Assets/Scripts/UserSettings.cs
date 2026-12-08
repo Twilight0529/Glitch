@@ -74,8 +74,8 @@ public static class UserSettings
     public const bool DefaultShowIntroTutorial = true;
     public const bool DefaultShowContextTutorial = true;
 
-    public const float MinMenuUiScale = 0.8f;
-    public const float MaxMenuUiScale = 1.25f;
+    public const float MinMenuUiScale = 0.75f;
+    public const float MaxMenuUiScale = 1.4f;
     public const float MinHudScale = 0.85f;
     public const float MaxHudScale = 1.55f;
     public const float MinMenuMotion = 0.4f;
