@@ -9,7 +9,7 @@ public sealed partial class ContainmentSimulator
     private static readonly Color Panel = new Color(.022f,.041f,.065f,.98f);
     [SerializeField] private Font displayFont;
     [SerializeField] private Font readingFont;
-    private GUIStyle titleStyle, smallStyle, bodyStyle, buttonStyle;
+    private GUIStyle titleStyle, smallStyle, bodyStyle, buttonStyle, guideNameStyle;
     private static float UiScale => Mathf.Min(Screen.width / 1000f, Screen.height / 590f, 1.45f);
 
     private void LayoutCamera()
@@ -68,6 +68,7 @@ public sealed partial class ContainmentSimulator
         smallStyle = new GUIStyle(GUI.skin.label) { font = readable, fontSize = 16, alignment = TextAnchor.MiddleLeft };
         bodyStyle = new GUIStyle(smallStyle) { fontSize = 20, wordWrap = true, alignment = TextAnchor.UpperLeft };
         buttonStyle = new GUIStyle(smallStyle) { fontSize = 17, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+        guideNameStyle = new GUIStyle(smallStyle) { alignment = TextAnchor.MiddleCenter, fontSize = 13, fontStyle = FontStyle.Bold };
     }
 
     private void OnGUI()
@@ -98,9 +99,11 @@ public sealed partial class ContainmentSimulator
                 SetMenuOpen(true);
 
             Surface(new Rect(left,height-118,960,102),complete?GlitchUiPalette.Success:accent);
-            Label(new Rect(left+20,height-112,complete?680:909,28),complete?"EJERCICIO COMPLETADO":ControlLabel(),smallStyle,
+            TutorialGuidePortrait.Draw(new Rect(left+19,height-103,54,54));
+            Label(new Rect(left+12,height-50,68,23),TutorialGuidePortrait.Name,guideNameStyle,GlitchUiPalette.Information);
+            Label(new Rect(left+91,height-112,complete?609:838,28),complete?"EJERCICIO COMPLETADO":ControlLabel(),smallStyle,
                 complete?GlitchUiPalette.Success:accent);
-            Label(new Rect(left+20,height-82,complete?680:909,57),string.IsNullOrEmpty(feedback)?Instruction():feedback,bodyStyle,GlitchUiPalette.Neutral);
+            Label(new Rect(left+91,height-82,complete?609:838,57),string.IsNullOrEmpty(feedback)?Instruction():feedback,bodyStyle,GlitchUiPalette.Neutral);
             if (complete && !menuOpen && !finished && Action(new Rect(left+728,height-89,212,55),
                 station==Station.Breach?"Finalizar · Enter":"Continuar · Enter",GlitchUiPalette.Success)) Advance();
             if (menuOpen || finished) DrawOptions(width,height);
@@ -217,7 +220,7 @@ public sealed partial class ContainmentSimulator
     };
     private string Instruction() => station switch
     {
-        Station.Movement => "Rodeá el bloque y alcanzá las tres marcas en orden.",
+        Station.Movement => "Soy NODO, la IA de entrenamiento. Para empezar, rodeá el bloque y tocá las tres marcas en orden.",
         Station.Dash => "Cruzá la franja roja durante el Dash. Empezá cerca del borde para cubrir toda la distancia.",
         Station.Parry => "Esperá a que el proyectil se acerque y devolvelo con un Parry. La torreta vuelve a disparar si fallás.",
         Station.Shield => "Recogé el Escudo y caminá hacia la franja roja. Observá qué pasa con el ícono al recibir el golpe.",

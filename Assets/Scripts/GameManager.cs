@@ -264,6 +264,7 @@ public class GameManager : MonoBehaviour
     public string VersusResultSubtitle { get; private set; }
     public bool IsUpgradeSelectionOpen => upgradeSelectionOpen;
     public bool IsIntroTutorialOpen => introTutorialOpen;
+    internal bool IsContextTutorialOpen => contextTutorialOpen;
     public bool ShouldShowCursorForContextTutorial => contextTutorialOpen && IsClickValidatedContextTutorial(contextTutorialKind);
     public MetaProgressionStorage.RunReward LastMetaReward { get; private set; }
     public bool HasAwardedMetaReward { get; private set; }
@@ -549,7 +550,8 @@ public class GameManager : MonoBehaviour
 
         if (contextTutorialOpen)
         {
-            UpdateContextTutorialState();
+            if (!GameMenuController.ShouldHideGameplayHud && !SceneTransitionController.IsFading)
+                UpdateContextTutorialState();
             return;
         }
 
@@ -620,6 +622,7 @@ public class GameManager : MonoBehaviour
         }
 
         UpdateContextTutorialTriggers();
+        if (contextTutorialOpen) return;
 
         SurvivalTime += Time.deltaTime;
         TrackArenaRunTime(Time.deltaTime);
@@ -1650,12 +1653,20 @@ public class GameManager : MonoBehaviour
         {
             if (runPhase == RunPhase.Active)
             {
-                DrawAnimatedRuntimeHudBundle();
-                DrawStatePulseOverlay();
-                DrawBossLevelTwoIntroOverlay();
-                DrawBossLevelThreeIntroOverlay();
-                DrawBossStateBanner();
-                DrawChaosWarningOverlay();
+                if (contextTutorialKind == ContextTutorialKind.Interface)
+                {
+                    // El marco del recorrido usa las coordenadas del HUD sin la animación de entrada.
+                    DrawRuntimeHud();
+                    DrawBossStateHud();
+                }
+                else
+                {
+                    DrawAnimatedRuntimeHudBundle();
+                    DrawStatePulseOverlay();
+                    DrawBossLevelTwoIntroOverlay();
+                    DrawBossLevelThreeIntroOverlay();
+                    DrawBossStateBanner();
+                }
             }
 
             DrawContextTutorialOverlay();
@@ -2105,7 +2116,13 @@ public class GameManager : MonoBehaviour
     // Observa lo que está pasando y frena justo cuando aparece una situación que vale la pena enseñar.
     private void UpdateContextTutorialTriggers()
     {
-        if (contextTutorialOpen || !IsRunActive || !UserSettings.GetShowContextTutorial()) return;
+        if (contextTutorialOpen || !IsRunActive) return;
+
+        // El recorrido del HUD es parte de la primera partida, no una ayuda de eventos opcional.
+        if (!contextInterfaceShown && !ContainmentSimulator.TrainingRequired &&
+            TryOpenContextTutorial(ContextTutorialKind.Interface)) return;
+
+        if (!UserSettings.GetShowContextTutorial()) return;
 
         while (pendingMapEventTutorials.Count > 0)
         {
@@ -2187,15 +2204,15 @@ public class GameManager : MonoBehaviour
 
     private bool TryOpenContextTutorial(ContextTutorialKind kind, string eventKey = null, string eventLabel = null, string eventHint = null)
     {
-        // Core mechanics are taught in the standalone simulator. Runs only explain live arena events.
-        if (kind != ContextTutorialKind.ArenaEvent && kind != ContextTutorialKind.Breach) return false;
+        // Las mecánicas se practican en el Simulador; aquí queda la lectura del HUD y los eventos reales.
+        if (kind != ContextTutorialKind.Interface && kind != ContextTutorialKind.ArenaEvent && kind != ContextTutorialKind.Breach) return false;
         if (debugQaModeActive || contextTutorialOpen || introTutorialOpen || upgradeSelectionOpen ||
             !IsRunActive || !GameplayTickPolicy.CanAdvance(Time.timeScale, SceneTransitionController.IsFading))
         {
             return false;
         }
 
-        bool enabled = UserSettings.GetShowContextTutorial();
+        bool enabled = kind == ContextTutorialKind.Interface || UserSettings.GetShowContextTutorial();
         bool alreadyHandled = enabled && HasContextTutorialBeenShown(kind, eventKey);
         if (!ContextTutorialRunGate.TryOffer(enabled, alreadyHandled,
             () => MarkContextTutorialOpenedThisRun(kind, eventKey)))
@@ -2451,8 +2468,9 @@ public class GameManager : MonoBehaviour
         else if (contextTutorialKind == ContextTutorialKind.Interface)
         {
             contextTutorialProgress = (contextInterfacePhase + 1f) / GetInterfaceTutorialPhaseCount();
-            if (WasTutorialClickPressed())
+            if (contextTutorialTimer >= 0.2f && WasInterfaceTutorialAdvancePressed())
             {
+                contextTutorialTimer = 0f;
                 contextTutorialActionFlash = 0.22f;
                 contextInterfacePhase++;
                 if (contextInterfacePhase >= GetInterfaceTutorialPhaseCount())
@@ -2481,6 +2499,9 @@ public class GameManager : MonoBehaviour
 
     private bool IsContextTutorialComplete()
     {
+        if (contextTutorialKind == ContextTutorialKind.Interface)
+            return contextInterfacePhase >= GetInterfaceTutorialPhaseCount();
+
         return contextTutorialProgress >= 0.98f;
     }
 
@@ -2506,6 +2527,7 @@ public class GameManager : MonoBehaviour
         contextTutorialProgress = 0f;
         contextTutorialTimer = 0f;
         contextTutorialActionFlash = 0f;
+        PlayerController.SuppressGameplayInputForCurrentFrame();
         PlayerController.SetTutorialInputLocked(false);
 
         if (completed)
@@ -2546,7 +2568,7 @@ public class GameManager : MonoBehaviour
         DrawTutorialPanel(panel, new Color(0.018f, 0.028f, 0.054f, 0.94f), new Color(accent.r, accent.g, accent.b, 0.62f + pulse * 0.16f));
 
         Rect area = new Rect(panel.x + 20f, panel.y + 16f, panel.width - 40f, panel.height - 30f);
-        GUI.Label(new Rect(area.x, area.y, area.width, 38f), GetContextTutorialTitle(), BuildFittedSingleLineStyle(upgradeTitleStyle, GetContextTutorialTitle(), area.width, 38f, 17));
+        DrawGuideHeading(area, GetContextTutorialTitle(), TutorialGuidePortrait.Name);
 
         GUIStyle compactBody = new GUIStyle(tutorialBodyStyle)
         {
@@ -2555,11 +2577,11 @@ public class GameManager : MonoBehaviour
             wordWrap = true
         };
 
-        Rect body = new Rect(area.x, area.y + 44f, area.width, 76f);
+        Rect body = new Rect(area.x, area.y + 61f, area.width, Mathf.Max(0f, area.height - 114f));
         string bodyText = GetContextTutorialBody();
         GUI.Label(body, bodyText, BuildFittedWrappedStyle(compactBody, bodyText, body.width, body.height, 11));
 
-        Rect hint = new Rect(area.x, area.y + 126f, area.width, 36f);
+        Rect hint = new Rect(area.x, area.yMax - 46f, area.width, 30f);
         DrawSolidRect(hint, new Color(accent.r, accent.g, accent.b, 0.12f));
         GUI.Label(new Rect(hint.x + 12f, hint.y + 5f, hint.width - 24f, hint.height - 10f), GetContextTutorialFooter(), BuildFittedSingleLineStyle(tutorialHeaderStyle, GetContextTutorialFooter(), hint.width - 24f, hint.height - 10f, 12));
 
@@ -2597,18 +2619,14 @@ public class GameManager : MonoBehaviour
         DrawSolidRect(new Rect(focus.x, focus.yMax + 4f, focus.width, 2f), new Color(accent.r, accent.g, accent.b, 0.62f));
 
         float panelW = Mathf.Min(680f, Screen.width - 32f);
-        float panelH = Mathf.Clamp(Screen.height * 0.22f, 138f, 184f);
+        float panelH = Mathf.Clamp(Screen.height * 0.23f, 160f, 190f);
         Rect panel = new Rect((Screen.width - panelW) * 0.5f, Screen.height - panelH - 18f, panelW, panelH);
         DrawTutorialPanel(panel, new Color(0.012f, 0.024f, 0.048f, 0.96f), new Color(accent.r, accent.g, accent.b, 0.68f));
 
         Rect area = new Rect(panel.x + 20f, panel.y + 14f, panel.width - 40f, panel.height - 26f);
-        string step = $"INTERFAZ  {phase + 1}/{GetInterfaceTutorialPhaseCount()}";
-        string title = GetInterfaceTutorialPhaseTitle(phase);
+        string step = $"{TutorialGuidePortrait.Name}  ·  INTERFAZ  {phase + 1}/{GetInterfaceTutorialPhaseCount()}";
         string bodyText = GetInterfaceTutorialPhaseBody(phase);
-        GUI.Label(new Rect(area.x, area.y, area.width, 18f), step,
-            BuildFittedSingleLineStyle(tutorialTinyStyle, step, area.width, 18f, 9));
-        GUI.Label(new Rect(area.x, area.y + 20f, area.width, 34f), title,
-            BuildFittedSingleLineStyle(upgradeTitleStyle, title, area.width, 34f, 16));
+        DrawGuideHeading(area, GetInterfaceTutorialPhaseTitle(phase), step);
 
         GUIStyle bodyStyle = new GUIStyle(tutorialBodyStyle)
         {
@@ -2617,13 +2635,24 @@ public class GameManager : MonoBehaviour
             clipping = TextClipping.Clip,
             wordWrap = true
         };
-        Rect body = new Rect(area.x, area.y + 58f, area.width, Mathf.Max(38f, area.height - 92f));
+        Rect body = new Rect(area.x, area.y + 57f, area.width, Mathf.Max(0f, area.height - 87f));
         GUI.Label(body, bodyText, BuildFittedWrappedStyle(bodyStyle, bodyText, body.width, body.height, 10));
 
-        string footer = phase == GetInterfaceTutorialPhaseCount() - 1 ? "CLICK PARA TERMINAR" : "CLICK PARA CONTINUAR";
+        string footer = phase == GetInterfaceTutorialPhaseCount() - 1 ? "CLIC / ENTER  ·  TERMINAR" : "CLIC / ENTER  ·  SIGUIENTE";
         Rect footerRect = new Rect(area.x, area.yMax - 26f, area.width, 24f);
         DrawSolidRect(footerRect, new Color(accent.r, accent.g, accent.b, 0.14f));
         GUI.Label(footerRect, footer, BuildFittedSingleLineStyle(tutorialHeaderStyle, footer, footerRect.width, footerRect.height, 10));
+    }
+
+    private void DrawGuideHeading(Rect area, string title, string channel)
+    {
+        TutorialGuidePortrait.Draw(new Rect(area.x, area.y, 50f, 50f));
+        float x = area.x + 60f;
+        float w = area.width - 60f;
+        GUI.Label(new Rect(x, area.y, w, 18f), channel,
+            BuildFittedSingleLineStyle(tutorialTinyStyle, channel, w, 18f, 9));
+        GUI.Label(new Rect(x, area.y + 17f, w, 34f), title,
+            BuildFittedSingleLineStyle(upgradeTitleStyle, title, w, 34f, 14));
     }
 
     private static Rect GetInterfaceTutorialTarget(HudTopLayout layout, int phase)
@@ -2656,12 +2685,12 @@ public class GameManager : MonoBehaviour
     {
         switch (phase)
         {
-            case 0: return "Mide cuánto llevas con vida. Con el paso del tiempo aparecen estados, eventos y combinaciones más exigentes.";
-            case 1: return "Crece al sobrevivir, recoger Datos y completar objetivos. Es la base de tu clasificación final y tu progreso.";
-            case 2: return "La barra indica cuándo puedes volver a usar Parry. Actívalo con ESPACIO, E o click izquierdo justo antes del contacto.";
-            case 3: return "Muestra la recarga del Dash Fantasma. Cuando esté listo, usa SHIFT para atravesar amenazas y abrir una ruta.";
-            case 4: return "Los Parry y algunos recursos cargan Firewall. Al llenarse, usa Q, R o click derecho para liberar el Burst.";
-            default: return "Aquí ves el sector, el estado de la anomalía y el objetivo activo. Revisa esta zona cuando cambie una regla.";
+            case 0: return "Soy NODO. Este reloj mide cuánto llevás con vida. A medida que avanza, aparecen amenazas más exigentes.";
+            case 1: return "Sumás puntos al sobrevivir, recoger Datos y completar objetivos. Tu puntaje define la clasificación final.";
+            case 2: return "Cuando termine la recarga, podés hacer Parry con Espacio, E o clic izquierdo. Esperá hasta justo antes del impacto.";
+            case 3: return "Esta barra se recarga después de cada Dash. Cuando esté lista, presioná Shift junto con la dirección que querés tomar.";
+            case 4: return "Los parries y la recolección de recursos cargan Firewall. Al 100 %, liberá el Burst con Q, R o clic derecho.";
+            default: return "Acá ves el sector actual. A su lado aparecen el estado especial de la anomalía y el objetivo cuando están activos.";
         }
     }
 
@@ -2685,8 +2714,10 @@ public class GameManager : MonoBehaviour
     {
         Vector2 focus = GetContextFocusGuiPoint();
         float margin = 18f;
-        bool placeTop = focus.y > Screen.height * 0.54f;
-        float y = placeTop ? margin : Screen.height - height - margin;
+        float top = Mathf.Max(margin, GetHudTopLayout(hudScale).bar.yMax + 10f);
+        float bottom = Screen.height - height - margin;
+        bool placeTop = focus.y > Screen.height * 0.54f && top <= bottom;
+        float y = placeTop ? top : bottom;
         float x = focus.x < Screen.width * 0.5f ? Screen.width - width - margin : margin;
 
         if (contextTutorialKind == ContextTutorialKind.Upgrade)
@@ -3629,6 +3660,21 @@ public class GameManager : MonoBehaviour
 #endif
     }
 
+    private static bool WasInterfaceTutorialAdvancePressed()
+    {
+        if (WasTutorialClickPressed()) return true;
+#if ENABLE_INPUT_SYSTEM
+        Keyboard keyboard = Keyboard.current;
+        if (keyboard != null && (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame))
+            return true;
+#endif
+#if ENABLE_LEGACY_INPUT_MANAGER
+        return Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter);
+#else
+        return false;
+#endif
+    }
+
     private static bool WasTutorialClickPressed()
     {
 #if ENABLE_INPUT_SYSTEM
@@ -4204,7 +4250,9 @@ public class GameManager : MonoBehaviour
         float minPanelW = Mathf.Min(260f * s, availableW);
         float panelW = Mathf.Clamp(Mathf.Min(availableW, 820f * s), minPanelW, availableW);
         float textPaddingX = 18f * s;
-        float textW = Mathf.Max(80f, panelW - textPaddingX * 2f);
+        float portraitSize = Mathf.Min(36f * s, panelW * 0.15f);
+        float portraitSlot = portraitSize + 8f * s;
+        float textW = Mathf.Max(1f, panelW - textPaddingX * 2f - portraitSlot);
         float maxTextH = Mathf.Max(42f * s, 64f * s);
         GUIContent content = new GUIContent(text);
         GUIStyle fittedStyle = BuildFittedWarningStyle(content, textW, maxTextH);
@@ -4215,9 +4263,10 @@ public class GameManager : MonoBehaviour
 
         GlitchUiSkin.Panel(new Rect(x, y, panelW, panelH), fill, topLine, false);
         DrawSolidRect(new Rect(x, y, 3f * s, panelH), textColor);
+        TutorialGuidePortrait.Draw(new Rect(x + textPaddingX, y + (panelH - portraitSize) * 0.5f, portraitSize, portraitSize));
 
         Rect textRect = new Rect(
-            x + textPaddingX,
+            x + textPaddingX + portraitSlot,
             y + (panelH - textH) * 0.5f,
             textW,
             textH);

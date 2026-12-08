@@ -203,7 +203,7 @@ public class GameMenuController : MonoBehaviour
 
         bool gameplayActive = state == OverlayState.Playing;
 
-        bool runCanAdvance = gameManager == null || gameManager.IsRunActive;
+        bool runCanAdvance = gameManager == null || (gameManager.IsRunActive && !gameManager.IsContextTutorialOpen);
         Time.timeScale = gameplayActive && runCanAdvance ? 1f : 0f;
         ShouldHideGameplayHud = !gameplayActive;
         RefreshCursorVisibility();
