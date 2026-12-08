@@ -425,7 +425,7 @@ public partial class MainMenuController : MonoBehaviour
     private void RegisterMenuSelection(Rect source, Color accent)
     {
         menuSelectionPulseStartedAt = Time.unscaledTime;
-        menuSelectionPulseCenter = source.center;
+        menuSelectionPulseCenter = GUIUtility.GUIToScreenPoint(source.center);
         menuSelectionPulseColor = accent;
     }
 
@@ -441,15 +441,16 @@ public partial class MainMenuController : MonoBehaviour
         float radius = Mathf.Lerp(7f, 62f, eased);
         float alpha = (1f - progress) * (1f - progress) * 0.72f;
         Color color = new Color(menuSelectionPulseColor.r, menuSelectionPulseColor.g, menuSelectionPulseColor.b, alpha);
+        Vector2 center = GUIUtility.ScreenToGUIPoint(menuSelectionPulseCenter);
         const float segment = 13f;
-        DrawSolidRect(new Rect(menuSelectionPulseCenter.x - radius, menuSelectionPulseCenter.y - radius, segment, 2f), color);
-        DrawSolidRect(new Rect(menuSelectionPulseCenter.x - radius, menuSelectionPulseCenter.y - radius, 2f, segment), color);
-        DrawSolidRect(new Rect(menuSelectionPulseCenter.x + radius - segment, menuSelectionPulseCenter.y - radius, segment, 2f), color);
-        DrawSolidRect(new Rect(menuSelectionPulseCenter.x + radius - 2f, menuSelectionPulseCenter.y - radius, 2f, segment), color);
-        DrawSolidRect(new Rect(menuSelectionPulseCenter.x - radius, menuSelectionPulseCenter.y + radius - 2f, segment, 2f), color);
-        DrawSolidRect(new Rect(menuSelectionPulseCenter.x - radius, menuSelectionPulseCenter.y + radius - segment, 2f, segment), color);
-        DrawSolidRect(new Rect(menuSelectionPulseCenter.x + radius - segment, menuSelectionPulseCenter.y + radius - 2f, segment, 2f), color);
-        DrawSolidRect(new Rect(menuSelectionPulseCenter.x + radius - 2f, menuSelectionPulseCenter.y + radius - segment, 2f, segment), color);
+        DrawSolidRect(new Rect(center.x - radius, center.y - radius, segment, 2f), color);
+        DrawSolidRect(new Rect(center.x - radius, center.y - radius, 2f, segment), color);
+        DrawSolidRect(new Rect(center.x + radius - segment, center.y - radius, segment, 2f), color);
+        DrawSolidRect(new Rect(center.x + radius - 2f, center.y - radius, 2f, segment), color);
+        DrawSolidRect(new Rect(center.x - radius, center.y + radius - 2f, segment, 2f), color);
+        DrawSolidRect(new Rect(center.x - radius, center.y + radius - segment, 2f, segment), color);
+        DrawSolidRect(new Rect(center.x + radius - segment, center.y + radius - 2f, segment, 2f), color);
+        DrawSolidRect(new Rect(center.x + radius - 2f, center.y + radius - segment, 2f, segment), color);
     }
 
     private void DrawMenuSectionFrame()
@@ -542,10 +543,18 @@ public partial class MainMenuController : MonoBehaviour
     private void DrawMainMenu()
     {
         DrawScreenFade(0.38f);
-        float bob = 0f;
-        GetMainMenuLayout(out Rect panel, out Rect rankingRect, out bool sideBySide);
-        panel.y += bob;
-        rankingRect.y -= bob * 0.35f;
+        float scale = GetMainMenuLayout(out Rect panel, out Rect rankingRect, out bool sideBySide);
+        Matrix4x4 previous = GUI.matrix;
+        try
+        {
+            GUI.matrix = previous * Matrix4x4.Scale(new Vector3(scale, scale, 1f));
+            DrawMainMenuPanels(panel, rankingRect, sideBySide);
+        }
+        finally { GUI.matrix = previous; }
+    }
+
+    private void DrawMainMenuPanels(Rect panel, Rect rankingRect, bool sideBySide)
+    {
         DrawMenuAtmosphere(panel, rankingRect, sideBySide);
 
         DrawPanel(panel, new Color(0.025f, 0.045f, 0.08f, 0.91f), new Color(0.47f, 0.72f, 0.92f, 0.52f));
@@ -898,7 +907,7 @@ public partial class MainMenuController : MonoBehaviour
             for (int i = 0; i < rows; i++)
             {
                 RankingEntry entry = entries[i];
-                Rect row = GUILayoutUtility.GetRect(area.width, 24f);
+                Rect row = GUILayoutUtility.GetRect(area.width, sideBySide ? 29f : 26f);
                 if (i % 2 == 0)
                 {
                     DrawSolidRect(new Rect(row.x, row.y + 2f, row.width, row.height - 4f), new Color(1f, 1f, 1f, 0.03f));
@@ -937,7 +946,7 @@ public partial class MainMenuController : MonoBehaviour
         }
 
         bool oldEnabled = GUI.enabled;
-        GUI.enabled = transitionState == MenuTransitionState.Idle;
+        GUI.enabled = oldEnabled && transitionState == MenuTransitionState.Idle;
         if (GUILayout.Button("ACTUALIZAR", buttonStyle, GUILayout.Height(30f)))
         {
             GlitchAudioManager.PlayMenuToggle();
@@ -948,36 +957,36 @@ public partial class MainMenuController : MonoBehaviour
         GUILayout.EndArea();
     }
 
-    private void GetMainMenuLayout(out Rect mainPanel, out Rect rankingPanel, out bool sideBySide)
+    private static float GetMainMenuLayout(out Rect mainPanel, out Rect rankingPanel, out bool sideBySide)
     {
-        float mainW = Mathf.Min(570f, Screen.width - 44f);
-        float mainH = Mathf.Min(450f, Screen.height - 44f);
-        float rankW = 430f;
-        float rankH = 340f;
-        float gap = 26f;
-        float margin = 26f;
+        const float mainW = 570f, mainH = 450f;
+        const float rankW = 430f, rankH = 340f;
+        const float margin = 26f, gap = 26f, stackGap = 18f, stackRankH = 248f;
+        float preferredScale = Mathf.Clamp(Screen.height / 800f, 1f, 2.2f);
+        float sideWidth = mainW + gap + rankW;
+        float sideScale = Mathf.Min(preferredScale, Screen.width / (sideWidth + margin * 2f), Screen.height / (mainH + margin * 2f));
+        float stackHeight = mainH + stackGap + stackRankH;
+        float stackScale = Mathf.Min(preferredScale, Screen.width / (mainW + margin * 2f), Screen.height / (stackHeight + margin * 2f));
 
-        sideBySide = Screen.width >= (mainW + rankW + gap + margin * 2f) && Screen.height >= Mathf.Max(mainH, rankH) + 70f;
+        sideBySide = sideScale >= stackScale;
+        float scale = sideBySide ? sideScale : stackScale;
+        float width = Screen.width / scale;
+        float height = Screen.height / scale;
 
         if (sideBySide)
         {
-            float totalW = mainW + gap + rankW;
-            float left = (Screen.width - totalW) * 0.5f;
-            float yMain = (Screen.height - mainH) * 0.5f;
-            float yRank = (Screen.height - rankH) * 0.5f;
-            mainPanel = new Rect(left, yMain, mainW, mainH);
-            rankingPanel = new Rect(left + mainW + gap, yRank, rankW, rankH);
-            return;
+            float left = (width - sideWidth) * 0.5f;
+            mainPanel = new Rect(left, (height - mainH) * 0.5f, mainW, mainH);
+            rankingPanel = new Rect(left + mainW + gap, (height - rankH) * 0.5f, rankW, rankH);
+        }
+        else
+        {
+            float left = (width - mainW) * 0.5f;
+            mainPanel = new Rect(left, (height - stackHeight) * 0.5f, mainW, mainH);
+            rankingPanel = new Rect(left, mainPanel.yMax + stackGap, mainW, stackRankH);
         }
 
-        mainPanel = CenterRect(mainW, mainH);
-        float rankWidth = mainW + 36f;
-        float rankY = mainPanel.yMax + 14f;
-        rankingPanel = new Rect(mainPanel.x - 18f, rankY, rankWidth, 248f);
-        if (rankingPanel.yMax > Screen.height - 10f)
-        {
-            rankingPanel.y = Mathf.Max(8f, Screen.height - rankingPanel.height - 10f);
-        }
+        return scale;
     }
 
     // --- Opciones y datos de perfil -----------------------------------------
